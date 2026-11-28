@@ -2,7 +2,7 @@
 ## Title: Dyre's Shields Up
 ## Notes: A crescent that shows your remaining shield, for any class in WoW Forever
 ## Author: Dyre
-## Version: 1.6.2
+## Version: 1.7.0
 ## IconTexture: Interface\Icons\Spell_Holy_PowerWordShield
 ## Category: Buffs & Debuffs
 ## OptionalDeps: DyresToolkit, DyresSounds

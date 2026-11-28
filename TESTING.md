@@ -129,6 +129,10 @@ carry over:
       the crescent's foot. Text size and Icon size change only the number and
       only the icons. Each gold mark sits at 100%, and Reset size puts all
       three back. Sizes and place are kept after `/reload`.
+- [ ] "Show shield icons" off hides the icon row under the number, in and
+      out of combat, with no gap, and the unlocked sample's icons too; Icon
+      size greys the moment it is clicked, on DSU's page and on MTF's and
+      WTF's Shield pages; on again, the icons come back at their size.
 - [ ] A tiny absorb (Seal of Righteousness) shows neither the crescent nor
       the number, at any Text size.
 - [ ] `/dsu unlock`, `/dyre unlock`, the minimap button, and "Unlock frames"

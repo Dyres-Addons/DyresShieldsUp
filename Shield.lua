@@ -338,6 +338,7 @@ function ShieldDisplay.Sanitize(settings)
         position = position and {point = position.point, relativePoint = position.relativePoint,
             x = position.x, y = position.y},
         number = settings.number ~= false,
+        icons = settings.icons ~= false,
         breakSound = settings.breakSound == true,
         breakSoundKey = ShieldDisplay.SanitizeBreakSound(settings.breakSoundKey),
         scale = ShieldDisplay.SanitizeScale(settings.scale),
@@ -627,6 +628,10 @@ function ShieldDisplay.Refresh()
     local arcs = frame:GetScale()
     frame.textHolder:SetScale(settings.textScale / 100 / arcs)
     frame.iconHolder:SetScale(settings.iconScale / 100 / arcs)
+    -- "Show shield icons" off hides the whole row, the sample's too; nothing
+    -- sits under it, so no gap is left. A plain frame, changed in combat as
+    -- its scale is (the engine still shows and hides the slots inside it).
+    frame.iconHolder:SetShown(settings.icons)
     if frame.sample then
         frame.sample:SetShown(not settings.locked)
         frame.sampleIcons:SetShown(not settings.locked)

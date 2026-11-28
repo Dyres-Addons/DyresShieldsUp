@@ -256,6 +256,7 @@ local function fixture(options)
         state.newCategory = newCategory
         local function initializer(category, setting, extra, tooltip)
             local object = {setting = setting, options = extra, tooltip = tooltip}
+            function object:GetSetting() return self.setting end
             function object:SetParentInitializer(parent, predicate)
                 self.parentInitializer, self.predicate = parent, predicate
             end
@@ -293,6 +294,8 @@ local function fixture(options)
                 local page = newCategory(name, parent)
                 local layout = {}
                 function layout:AddInitializer(button) page.buttons[#page.buttons + 1] = button end
+                -- As the client's: Settings.CreateSlider and the others add their rows here.
+                function layout:GetInitializers() return page.initializers end
                 return page, layout
             end,
             NotifyUpdate = function() end,
@@ -301,6 +304,7 @@ local function fixture(options)
                 local setting = {category = category, variable = variable, type = variableType, name = name,
                     default = default}
                 function setting:GetValue() return getValue() end
+                function setting:GetVariable() return self.variable end
                 function setting:SetValue(value) setValue(value) end
                 state.settings[variable] = setting
                 return setting
@@ -631,13 +635,13 @@ test("texture paths follow the AddOn's folder", function()
 end)
 test("login prints the banner from the TOC and the ready hint", function()
     local state = fixture()
-    equal(state.messages[1], "DSU: Dyre's Shields Up 1.6.2 by Dyre")
+    equal(state.messages[1], "DSU: Dyre's Shields Up 1.7.0 by Dyre")
     equal(state.messages[2], "DSU:   Ready. Type /dsu to open the settings.")
     equal(#state.messages, 2, "nothing else at login")
     equal(state.toc.Category, "Buffs & Debuffs")
 end)
 test("the welcome follows Dyre's Toolkit's switch; problems always show", function()
-    local BANNER = "DSU: Dyre's Shields Up 1.6.2 by Dyre"
+    local BANNER = "DSU: Dyre's Shields Up 1.7.0 by Dyre"
     -- Shown: no toolkit (then the install line follows), a toolkit without
     -- ShowWelcome, and ShowWelcome true.
     equal(fixture({noToolkit = true}).messages[1], BANNER, "no toolkit")
@@ -1951,7 +1955,8 @@ test("a host page shows every shield setting, named with the host's prefix", fun
         names[#names + 1] = initializer.setting.name
     end
     equal(table.concat(names, ", "),
-        "Shield display, Show the absorb amount, Sound when a shield ends, Sound, Display size, Text size, Icon size")
+        "Shield display, Show the absorb amount, Sound when a shield ends, Sound, Show shield icons, Display size, "
+            .. "Text size, Icon size")
     equal(#page.buttons, 1, "Reset size")
     equal(page.buttons[1].buttonText, "Reset size")
     -- The section's one name with a toolkit that can rename the Reset row;
@@ -2001,8 +2006,8 @@ test("a host page built before DSU's login has the same rows and writes the save
     for _, initializer in ipairs(page.initializers) do names[#names + 1] = initializer.setting.variable end
     equal(table.concat(names, ","), table.concat({HOST_PREFIX .. "DSU_SHIELD_ENABLED",
         HOST_PREFIX .. "DSU_SHIELD_NUMBER", HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND",
-        HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND_CHOICE", HOST_PREFIX .. WIDGET_SCALE,
-        HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_TEXTSCALE", HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_ICONSCALE"},
+        HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND_CHOICE", HOST_PREFIX .. "DSU_SHIELD_ICONS",
+        HOST_PREFIX .. WIDGET_SCALE, HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_TEXTSCALE", HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_ICONSCALE"},
         ","), "the toolkit's names, prefixed")
     local icons = state.settings[HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_ICONSCALE"]
     icons:SetValue(999)
@@ -2094,12 +2099,102 @@ test("every greyed row watches its switches, so it greys when one is clicked", f
     local page = state.categories[PAGE]
     local rows = rowsByName(page)
     equal(watched(rows["Shield display"]), "", "the top switch watches nothing")
-    for _, name in ipairs({"Show the absorb amount", "Sound when a shield ends", "Display size", "Text size",
-            "Icon size"}) do
+    for _, name in ipairs({"Show the absorb amount", "Sound when a shield ends", "Show shield icons",
+            "Display size", "Text size"}) do
         equal(watched(rows[name]), "DSU_SHIELD_ENABLED", name)
     end
+    equal(watched(rows["Icon size"]), "DSU_SHIELD_ENABLED,DSU_SHIELD_ICONS")
     equal(watched(rows["Sound"]), "DSU_SHIELD_ENABLED,DSU_SHIELD_BREAK_SOUND")
     equal(watched(page.buttons[1]), "DSU_SHIELD_ENABLED", "Reset size")
+end)
+
+-- "Show shield icons" (a CurseForge player's request; John, 2026-11-28) ---------
+
+test("Show shield icons: on by default, repaired on load, and off hides the row in and out of combat", function()
+    equal(fixture().suf.db.shield.icons, true, "on by default")
+    equal(fixture({db = {shield = {icons = "no"}}}).suf.db.shield.icons, true, "a damaged value is the default")
+    local state = fixture({class = "PRIEST"})
+    local ring = state.ring()
+    state.cast(POWER_WORD_SHIELD)
+    equal(ring.iconHolder.shown ~= false, true, "shown while on")
+    state.settings.DSU_SHIELD_ICONS:SetValue(false)
+    equal(state.suf.db.shield.icons, false)
+    equal(ring.iconHolder.shown, false, "the whole row is hidden")
+    equal(ring.text.text ~= "", true, "the number stays")
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    equal(ring.iconHolder.shown, false, "hidden in combat too")
+    state.settings.DSU_SHIELD_ICONS:SetValue(true)
+    equal(ring.iconHolder.shown, true, "back in combat, with no wait")
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(ring.iconHolder.shown, true)
+end)
+
+test("Show shield icons: the unlocked sample follows it", function()
+    local state = fixture()
+    local ring = state.ring()
+    state.slash("unlock")
+    equal(ring.sampleIcons.shown, true)
+    equal(ring.iconHolder.shown, true)
+    state.settings.DSU_SHIELD_ICONS:SetValue(false)
+    equal(ring.iconHolder.shown, false, "the sample's icons sit in the hidden row")
+    equal(ring.sample.shown, true, "the rest of the sample stays")
+    state.slash("lock")
+end)
+
+test("Show shield icons greys Icon size only, on DSU's page and on a host page", function()
+    local state = fixture()
+    local rows = rowsByName(state.categories[PAGE])
+    local shield = state.suf.db.shield
+    equal(rows["Show shield icons"].tooltip, "Shows the icon of each shield under the crescent.")
+    equal(changeable(rows["Show shield icons"]), true)
+    equal(changeable(rows["Icon size"]), true)
+    shield.icons = false
+    equal(changeable(rows["Icon size"]), false, "Icon size greyed")
+    equal(changeable(rows["Text size"]), true, "the other sizes stay")
+    equal(changeable(rows["Display size"]), true)
+    equal(changeable(rows["Show shield icons"]), true)
+    shield.icons = true
+    shield.enabled = false
+    equal(changeable(rows["Show shield icons"]), false, "greyed under Shield display")
+    shield.enabled = true
+    if not sectionsToolkit(state) then return end
+    local page = hostPage(state)
+    local hostRows = rowsByName(page)
+    state.settings[HOST_PREFIX .. "DSU_SHIELD_ICONS"]:SetValue(false)
+    equal(shield.icons, false, "the host's row writes DSU's setting")
+    equal(state.settings.DSU_SHIELD_ICONS:GetValue(), false, "the same setting on DSU's page")
+    equal(state.ring().iconHolder.shown, false)
+    equal(changeable(hostRows["Icon size"]), false, "the host's Icon size greys too")
+    equal(changeable(hostRows["Text size"]), true)
+end)
+
+test("Show shield icons greys the host's own Icon size before DSU's login", function()
+    local state = fixture()
+    if not sectionsToolkit(state) then return end
+    local widget = state.suf.shieldWidget
+    state.suf.shieldWidget = nil
+    local rows = rowsByName(hostPage(state))
+    state.suf.shieldWidget = widget
+    state.suf.db.shield.icons = false
+    equal(changeable(rows["Icon size"]), false)
+    equal(changeable(rows["Text size"]), true)
+    if type(state.toolkit.WatchSettings) == "function" then
+        equal(watched(rows["Icon size"]), HOST_PREFIX .. "DSU_SHIELD_ENABLED," .. HOST_PREFIX .. "DSU_SHIELD_ICONS")
+    end
+end)
+
+test("Show shield icons is in the profile", function()
+    local state = fixture({class = "MAGE", globals = {DyresToolkitDB = otherProfile({icons = false})}})
+    local ok = state.toolkitNS.profile:CopyFrom("Alt - Forever")
+    equal(ok, true)
+    equal(state.suf.db.shield.icons, false, "copied from another character")
+    equal(state.ring().iconHolder.shown, false, "and applied live")
+    ok = state.toolkitNS.profile:CopyFrom(state.toolkit.PROFILE_DEFAULTS)
+    equal(ok, true)
+    equal(state.suf.db.shield.icons, true, "the default is on")
+    equal(state.ring().iconHolder.shown, true)
 end)
 
 local function hostPart(state, part, name)
@@ -2126,7 +2221,7 @@ test("a host's top page gets Shield display alone, and its Shield page the rest,
     equal(drawnRest, "rows")
     local rows = rowsByName(rest)
     equal(rows["Shield display"], nil, "not on the Shield page")
-    equal(#rest.initializers, 6, "the absorb amount, the sound switch and choice, three sizes")
+    equal(#rest.initializers, 7, "the absorb amount, the sound switch and choice, the icons, three sizes")
     for _, initializer in ipairs(rest.initializers) do equal(changeable(initializer), true) end
     equal(changeable(rest.buttons[1]), true)
     -- Turned off on the top page: every row on the Shield page is greyed.
@@ -2139,9 +2234,13 @@ test("a host's top page gets Shield display alone, and its Shield page the rest,
     -- Each row watches the top page's switch, under the host's prefix.
     if type(state.toolkit.WatchSettings) == "function" then
         for _, initializer in ipairs(rest.initializers) do
-            local expected = initializer.setting.name == "Sound"
-                and HOST_PREFIX .. "DSU_SHIELD_ENABLED," .. HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND"
-                or HOST_PREFIX .. "DSU_SHIELD_ENABLED"
+            local name = initializer.setting.name
+            local expected = HOST_PREFIX .. "DSU_SHIELD_ENABLED"
+            if name == "Sound" then
+                expected = expected .. "," .. HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND"
+            elseif name == "Icon size" then
+                expected = expected .. "," .. HOST_PREFIX .. "DSU_SHIELD_ICONS"
+            end
             equal(watched(initializer), expected, initializer.setting.name)
         end
         equal(watched(rest.buttons[1]), HOST_PREFIX .. "DSU_SHIELD_ENABLED", "Reset size")
@@ -2177,7 +2276,8 @@ test("a host's Shield page drawn before DSU's login greys its own sliders too", 
     for _, name in ipairs({"Display size", "Text size", "Icon size"}) do
         equal(changeable(rows[name]), false, name .. " greyed")
         if type(state.toolkit.WatchSettings) == "function" then
-            equal(watched(rows[name]), HOST_PREFIX .. "DSU_SHIELD_ENABLED", name .. " watches the switch")
+            equal(watched(rows[name]), HOST_PREFIX .. "DSU_SHIELD_ENABLED"
+                .. (name == "Icon size" and "," .. HOST_PREFIX .. "DSU_SHIELD_ICONS" or ""), name .. " watches the switch")
         end
     end
     equal(changeable(rest.buttons[1]), false, "Reset size greyed")

@@ -4,6 +4,12 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.7.0
+
+### Features
+
+- New "Show shield icons" setting, next to Icon size. Turn it off and the row of shield icons under the crescent is gone, so it's just the crescent and the number. Thanks to user_4dx13s60kwcm4v0y on CurseForge.
+
 ## 1.6.2
 
 ### Other changes

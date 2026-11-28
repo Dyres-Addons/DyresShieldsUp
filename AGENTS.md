@@ -162,7 +162,12 @@ Forever.
 - One settings page, "Shields Up" under Dyre's Toolkit's "Dyre's AddOns"
   (vertical layout, proxy settings on `DyresShieldsUpDB.shield`): Shield
   display, Show the absorb amount, Sound when a shield ends and its Sound
-  choice, then the toolkit's sliders (`AddWidgetSettings`, 50-150% in steps
+  choice, Show shield icons (`icons`, default on; a CurseForge player's
+  request, John, 2026-11-28: "I agree with this one": off hides the icon
+  row, the unlocked sample's too, in and out of combat; Icon size greys while
+  it is off, found in the layout by its variable, `GreyIconSize`, since
+  `AddWidgetSettings` has one predicate for every slider), then the
+  toolkit's sliders (`AddWidgetSettings`, 50-150% in steps
   of 5, each with its default mark): Display size (the crescents), Text size,
   and Icon size, and Reset size for all three; labels carry no "(%)", since
   the values show the % sign. While another AddOn draws the

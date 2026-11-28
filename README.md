@@ -35,7 +35,8 @@ shield is used up.
 - **Display size** shrinks or grows the crescents from their center
   (50-150%). The number and the icons keep their size; **Text size** and
   **Icon size** set them (50-150% each), and **Reset size** puts all three
-  back to 100%. The number can be turned off, and a sound can play when a
+  back to 100%. The number and the icons can each be turned off ("Show
+  shield icons" greys Icon size while off), and a sound can play when a
   shield ends or breaks, also in combat. The sounds come from **Dyre's
   Sounds**, which the CurseForge app installs with DSU; otherwise get it from
   CurseForge or github.com/jbedworth/DyresSounds. Without it, DSU works but
