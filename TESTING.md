@@ -89,6 +89,9 @@ carry over:
 - [ ] A Paladin's Blessing of Protection on you draws the gold innermost arc
       and its icon, also in combat; as a Paladin, Divine Shield and Divine
       Protection do too. `/dsu debug_shield` confirms the IDs.
+- [ ] As a Mage, Ice Block draws the pale ice innermost arc and its icon, in
+      and out of combat, drains over 10 s, and both go when it ends or is
+      cancelled; `/dsu debug_shield` confirms ID 11958.
 - [ ] As a Paladin with Seal of Righteousness, its 10-20 point shield never
       shows the crescent, in or out of combat; a Power Word: Shield on you
       still does. `/dsu debug_shield` shows `minimumAbsorb`.

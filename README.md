@@ -25,13 +25,14 @@ shield is used up.
   also in combat.
 - The icon row holds your own class's shields first, then the ones anyone can
   put on you: Power Word: Shield and Blessing of Protection. A Priest sees
-  those two; a Mage sees Ice Barrier, Mana Shield, Fire Ward, and Frost Ward
-  first; a Warlock Shadow Ward and Sacrifice; a Paladin Divine Shield and
+  those two; a Mage sees Ice Barrier, Mana Shield, Fire Ward, Frost Ward,
+  and Ice Block first; a Warlock Shadow Ward and Sacrifice; a Paladin Divine Shield and
   Divine Protection.
 - Shields with no absorb amount drain with their time left instead: a Mage's
-  **Mana Shield** in a thinner purple crescent nested inside, and Paladin
-  bubbles (**Divine Shield**, **Divine Protection**, **Blessing of
-  Protection**) in a gold crescent innermost of all.
+  **Mana Shield** in a thinner purple crescent nested inside, and bubbles
+  in a crescent innermost of all: a Mage's **Ice Block** in pale ice, and the
+  Paladin bubbles (**Divine Shield**, **Divine Protection**, **Blessing of
+  Protection**) in gold.
 - **Display size** shrinks or grows the crescents from their center
   (50-150%). The number and the icons keep their size; **Text size** and
   **Icon size** set them (50-150% each), and **Reset size** puts all three

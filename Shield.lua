@@ -39,8 +39,8 @@ local addonName, ns = ...
 -- crescents are separate slots in two containers, one under each frame.
 --
 -- Shields with no absorb amount drain with time instead (see `timed` below):
--- Mana Shield in the inner crescent, and bubbles (Divine Shield, Divine
--- Protection, Blessing of Protection: immunities with only a duration) in the
+-- Mana Shield in the inner crescent, and bubbles (Ice Block, Divine Shield,
+-- Divine Protection, Blessing of Protection: immunities with only a duration) in the
 -- innermost one (author-approved: concentric arcs where they can work, by
 -- time, since the client gives AddOns only the combined absorb).
 --
@@ -63,7 +63,7 @@ local addonName, ns = ...
 -- other copy says which AddOn shows it. Version 1 copies elect among every
 -- registered copy, so a version 1 copy stands down for any newer one.
 
-local VERSION = 12
+local VERSION = 13
 local REGISTRY_NAME = "ShieldForeverRegistry"
 
 local ARC_TEXTURE = "Interface\\AddOns\\" .. addonName .. "\\Textures\\ShieldArc"
@@ -180,6 +180,10 @@ local SHIELDS = {
         ranks = {543, 8457, 8458, 10223, 10225}},
     {key = "frostward", class = "MAGE", spell = 6143, color = {0.6, 0.92, 1}, seconds = 30,
         ranks = {6143, 8461, 8462, 10177, 28609}},
+    -- A bubble in pale ice (John, 2026-11-28). 11958 is Forever's ID (Dyre's
+    -- Buff Reminders' Ice Block chime and Good-to-Go's Camelot list use it).
+    {key = "iceblock", class = "MAGE", timed = true, innermost = true, spell = 11958,
+        color = {0.8, 0.97, 1}, seconds = 10, ranks = {11958}},
     {key = "powerwordshield", spell = 17, color = {1, 1, 0.85}, seconds = 30,
         ranks = {17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901}},
     {key = "shadowward", class = "WARLOCK", spell = 6229, color = {0.55, 0.3, 0.85}, seconds = 30,

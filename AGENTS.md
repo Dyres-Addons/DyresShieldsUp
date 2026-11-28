@@ -121,6 +121,10 @@ Forever.
   icon row's frame, the timed crescents' in the ring (so they grow with the
   outer crescent), each set up only in its initializeFrame. A host without
   part sliders gets the number and the icons at 100%.
+- Version 13 (John, 2026-11-28: "a bubble-like arc for mage's ice block"):
+  Ice Block (11958, Forever's ID as Dyre's Buff Reminders' chime uses it, 10 s)
+  is a Mage bubble: timed, innermost, pale ice {0.8, 0.97, 1}, after Frost Ward
+  in the Mage's icon row. Not yet checked in client.
 - Version 12 (DSU 1.5.3; a player's report, 2026-11-26: no shields in
   battlegrounds on Forever): while an AddOn restriction that hides auras is
   active (`AURA_RESTRICTIONS`: Encounter, ChallengeMode, PvPMatch;

@@ -46,7 +46,7 @@ local SPELLS = {
     [11426] = "Ice Barrier", [13031] = "Ice Barrier", [1463] = "Mana Shield", [543] = "Fire Ward",
     [6143] = "Frost Ward", [17] = "Power Word: Shield", [592] = "Power Word: Shield", [6229] = "Shadow Ward",
     [7812] = "Sacrifice", [642] = "Divine Shield", [498] = "Divine Protection",
-    [1022] = "Blessing of Protection", [585] = "Smite", [25217] = "Power Word: Shield",
+    [1022] = "Blessing of Protection", [11958] = "Ice Block", [585] = "Smite", [25217] = "Power Word: Shield",
 }
 local POWER_WORD_SHIELD, ICE_BARRIER, SMITE = 17, 11426, 585
 
@@ -635,13 +635,13 @@ test("texture paths follow the AddOn's folder", function()
 end)
 test("login prints the banner from the TOC and the ready hint", function()
     local state = fixture()
-    equal(state.messages[1], "DSU: Dyre's Shields Up 1.7.0 by Dyre")
+    equal(state.messages[1], "DSU: Dyre's Shields Up 1.8.0 by Dyre")
     equal(state.messages[2], "DSU:   Ready. Type /dsu to open the settings.")
     equal(#state.messages, 2, "nothing else at login")
     equal(state.toc.Category, "Buffs & Debuffs")
 end)
 test("the welcome follows Dyre's Toolkit's switch; problems always show", function()
-    local BANNER = "DSU: Dyre's Shields Up 1.7.0 by Dyre"
+    local BANNER = "DSU: Dyre's Shields Up 1.8.0 by Dyre"
     -- Shown: no toolkit (then the install line follows), a toolkit without
     -- ShowWelcome, and ShowWelcome true.
     equal(fixture({noToolkit = true}).messages[1], BANNER, "no toolkit")
@@ -787,7 +787,8 @@ test("each class's row holds its own shields first, then the shared ones", funct
     local rows = {WARRIOR = {"powerwordshield", "blessingofprotection"},
         WARLOCK = {"shadowward", "sacrifice", "powerwordshield", "blessingofprotection"},
         PALADIN = {"divineshield", "divineprotection", "powerwordshield", "blessingofprotection"},
-        MAGE = {"icebarrier", "manashield", "fireward", "frostward", "powerwordshield", "blessingofprotection"}}
+        MAGE = {"icebarrier", "manashield", "fireward", "frostward", "iceblock", "powerwordshield",
+            "blessingofprotection"}}
     -- An icon's place left to right.
     local function spotX(ring, key)
         return ring.iconButtons[key].points[1][4]
@@ -1059,7 +1060,7 @@ test("/dsu debug_shield runs every step", function()
     state.clear()
     state.slash("debug_shield")
     local text = table.concat(state.messages, "|")
-    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v12 (running)")
+    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v13 (running)")
     contains(text, "minimumAbsorb=75")
     contains(text, "the absorb total shows above your character")
     equal(text:find("failed", 1, true), nil, "every debug step ran")
@@ -1263,6 +1264,28 @@ test("on Classic the icon row and timed crescents come from plain aura reads", f
     equal(iceBarrier.shown, false, "gone the moment the buff goes")
     equal(manaCrescent.shown, false)
     equal(ring.iconHolder:GetEffectiveScale(), 1, "the icons keep their own size")
+end)
+test("a Mage's Ice Block is a bubble: the innermost crescent in pale ice, draining over 10 s", function()
+    local state = fixture({class = "MAGE", classic = true})
+    local ring = state.ring()
+    local icon = slotButton(ring.icons, "iceblock")
+    local bubble = slotButton(ring.crescents, "iceblock")
+    equal(bubble.shown, false)
+    contains(bubble.display.bar.statusBarTexture, "ShieldArcInnermost")
+    classicAura(state, 11958, 10)
+    state.combat = true
+    state.emit("UNIT_AURA", "player")
+    equal(icon.shown, true, "its icon in the row")
+    equal(icon.display.icon.texture, 3000 + 11958)
+    equal(bubble.shown, true, "the innermost crescent, also in combat")
+    equal(bubble.display.bar.maxValue, 10)
+    equal(bubble.display.bar.value, 10, "full when it lands")
+    equal(slotButton(ring.crescents, "manashield").shown, false, "Mana Shield's crescent stays empty")
+    state.auras = {}
+    state.emit("UNIT_AURA", "player")
+    equal(bubble.shown, false, "gone the moment the block ends")
+    equal(icon.shown, false)
+    equal(#fixture({class = "PRIEST"}).ring().crescents.slots, 1, "only Mages get it")
 end)
 test("on Classic a plain absorb fills the ring with no secret tricks needed", function()
     local state = fixture({class = "PRIEST", classic = true})
@@ -1730,7 +1753,7 @@ test("the kept display size slider has the gold default mark; an older Toolkit g
 end)
 test("a newer copy elsewhere takes over; DSU takes over from an older one", function()
     local newer = fixture({shieldCopies = {{addon = "MageToolsForever", before = true, runs = true,
-        version = 12}}})
+        version = 13}}})
     equal(newer.suf.ShieldDisplay.IsOwner(), false)
     local older = fixture({shieldCopies = {{addon = "WarlockToolsForever", runs = true, version = 2}}})
     equal(older.suf.ShieldDisplay.IsOwner(), true)

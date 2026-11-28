@@ -4,6 +4,12 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.8.0
+
+### Features
+
+- Mages get a bubble for Ice Block: a pale ice crescent inside the others that drains over its 10 seconds, with its icon in the row.
+
 ## 1.7.0
 
 ### Features
