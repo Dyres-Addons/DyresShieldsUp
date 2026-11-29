@@ -53,7 +53,7 @@ VERSION_RE = re.compile(
 )
 MIT_NOTICE = '''MIT License
 
-Copyright (c) 2026 John Bedworth
+Copyright (c) 2026 Dyre
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -156,7 +156,7 @@ def _validate_files(files, expected_version=None):
     if loads != list(RUNTIME_FILES):
         raise ValueError("TOC must load " + ", ".join(RUNTIME_FILES) + " in that exact order")
     if " ".join(texts["LICENSE"].split()) != " ".join(MIT_NOTICE.split()):
-        raise ValueError("LICENSE must preserve the MIT terms and 2026 John Bedworth notice")
+        raise ValueError("LICENSE must preserve the MIT terms and 2026 Dyre notice")
     # Category and icon are preserved byte-for-byte; they are not client support gates.
     return version
 

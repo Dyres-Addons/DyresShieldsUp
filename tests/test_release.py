@@ -331,7 +331,7 @@ class ReleaseTests(unittest.TestCase):
         self.assertTrue(builder.changelog_section(text, self.version))
 
     def test_license_terms_and_copyright(self):
-        for before, after in ((b"John Bedworth", b"Someone Else"), (b"2026", b"2025"),
+        for before, after in ((b"Dyre", b"Someone Else"), (b"2026", b"2025"),
                               (b"Permission is hereby granted", b"No permission"),
                               (b'THE SOFTWARE IS PROVIDED "AS IS"', b"WARRANTY"),
                               (b"copies or substantial portions of the Software.", b"")):

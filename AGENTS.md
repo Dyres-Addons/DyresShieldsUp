@@ -347,8 +347,7 @@ Forever.
   dated status reports or test-result logs to the docs; CHANGELOG.md is the
   release record. Keep README's verified and not-yet-verified lists true.
 - The project uses the MIT License. The public author name is `Dyre` (TOC
-  `## Author`, login banner, listings); LICENSE keeps the legal name, John
-  Bedworth, and the release builder requires that exact notice.
+  `## Author`, login banner, listings); LICENSE holds the name Dyre, and the release builder requires that exact notice.
 - The TOC has `## Group: DyresToolkit`, so the in-game AddOn list nests DSU
   under Dyre's Toolkit with the rest of Dyre's AddOns (the family groups under
   the toolkit). Keep `## Category: Buffs & Debuffs` identical to the
