@@ -40,7 +40,7 @@ shield is used up.
   shield icons" greys Icon size while off), and a sound can play when a
   shield ends or breaks, also in combat. The sounds come from **Dyre's
   Sounds**, which the CurseForge app installs with DSU; otherwise get it from
-  CurseForge or github.com/jbedworth/DyresSounds. Without it, DSU works but
+  CurseForge or github.com/Dyres-Addons/DyresSounds. Without it, DSU works but
   plays no sound.
 - Tiny absorbs (under 25 points or 5% of your health, whichever is larger,
   such as a Paladin's Seal of Righteousness) never show.

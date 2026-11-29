@@ -15,8 +15,8 @@ tested.
 | Author shown | Dyre, set through the CurseForge account's username |
 | License | MIT License |
 | Logo | artwork/dyres-shields-up-logo.png (1024 x 1024) |
-| Source | https://github.com/jbedworth/DyresShieldsUp |
-| Issues | https://github.com/jbedworth/DyresShieldsUp/issues |
+| Source | https://github.com/Dyres-Addons/DyresShieldsUp |
+| Issues | https://github.com/Dyres-Addons/DyresShieldsUp/issues |
 | Donation | Ko-fi, https://ko-fi.com/dyre_janelle (the project's Donation field) |
 | Relations | Required dependencies: Dyre's Toolkit (`dyres-toolkit`) and Dyre's Sounds (`dyres-sounds`). Each upload sets them (`RELATIONS` in scripts/publish_curseforge.py); the project's Default Relations should list the same two. |
 
@@ -75,9 +75,9 @@ I made it for World of Warcraft: Forever 1.60.1, and it runs on Classic Era 1.15
 
 WowUp users on 2.24.0 or later can install from the repository URL. The GitHub releases carry the Forever metadata WowUp needs.
 
-Let me know what you think in the comments! If something's broken, you can also open an issue at https://github.com/jbedworth/DyresShieldsUp/issues.
+Let me know what you think in the comments! If something's broken, you can also open an issue at https://github.com/Dyres-Addons/DyresShieldsUp/issues.
 
 Dyre's AddOns are free. If you enjoy them, you can support them on Ko-fi: https://ko-fi.com/dyre_janelle
 
-Source and license (MIT): https://github.com/jbedworth/DyresShieldsUp
+Source and license (MIT): https://github.com/Dyres-Addons/DyresShieldsUp
 ```

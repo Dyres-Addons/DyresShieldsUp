@@ -144,7 +144,7 @@ The first full release for WoW: Forever, no longer marked beta: it was play test
 
 ## 0.3.0-beta
 
-- The sounds now come from **Dyre's Sounds**, so they are on your computer only once for all of Dyre's AddOns. The CurseForge app installs it for you; otherwise get it from CurseForge or github.com/jbedworth/DyresSounds. Without it, the shield display works as before but plays no sound, and DSU says so once in chat.
+- The sounds now come from **Dyre's Sounds**, so they are on your computer only once for all of Dyre's AddOns. The CurseForge app installs it for you; otherwise get it from CurseForge or github.com/Dyres-Addons/DyresSounds. Without it, the shield display works as before but plays no sound, and DSU says so once in chat.
 - Your chosen sound when a shield ends is kept.
 
 ## 0.2.1-beta

@@ -353,7 +353,7 @@ Forever.
   the toolkit). Keep `## Category: Buffs & Debuffs` identical to the
   CurseForge main category, because the list groups by exact text.
 - Add no other runtime assets without agreement.
-- Git origin: git@github.com:jbedworth/DyresShieldsUp.git. Inspect Git state
+- Git origin: git@github.com:Dyres-Addons/DyresShieldsUp.git. Inspect Git state
   before acting and preserve user work. Text is LF under .gitattributes.
 
 ## Client and API verification
