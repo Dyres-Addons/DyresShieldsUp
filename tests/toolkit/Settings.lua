@@ -132,7 +132,7 @@ function DyresToolkit.AddSettingsLink(category, layout, opts)
     return initializer
 end
 
--- Settings sections (2.17.0; John, 2026-11-26: a class AddOn that bundles
+-- Settings sections (2.17.0; Dyre, 2026-11-26: a class AddOn that bundles
 -- other Dyre's AddOns "should surface every setting in the wrapped addon's
 -- settings, and just pass-through the setting to the wrapped addon"; the
 -- same setting stays on the wrapped AddOn's own page). The AddOn that owns
@@ -165,9 +165,9 @@ end
 -- 2: AddProcSettings and AddWidgetSettings take opts.variable (map each
 -- variable, ctx.variable on a host page), and AddProcSettings opts.keys (a
 -- list of proc keys to keep).
--- 3: ctx.part ("all", "master", "rest"; John, 2026-11-27: "the top-level
+-- 3: ctx.part ("all", "master", "rest"; Dyre, 2026-11-27: "the top-level
 -- disable for each section should be on the top-level MTF panel"), and
--- opts.modify on AddWidgetSettings and AddProcSettings (John: "when the
+-- opts.modify on AddWidgetSettings and AddProcSettings (Dyre: "when the
 -- top-level is off, the settings that are controlling a disabled feature
 -- should be disabled too").
 DyresToolkit.SETTINGS_SECTIONS_VERSION = 3
@@ -216,7 +216,7 @@ function DyresToolkit.SettingsSections(addon)
     return keys
 end
 
--- The section's name (2.17.0; John, 2026-11-27: "let's have the same name
+-- The section's name (2.17.0; Dyre, 2026-11-27: "let's have the same name
 -- used consistently ... In DBR, we have sections for "Reminders", "Chimes",
 -- and "Procs" - let's use the same name consistently everywhere"): the
 -- owner's `title`, used as the host's page title and the master's label and
@@ -232,7 +232,7 @@ function DyresToolkit.OwnSettingsContext(addon, key, filter, part)
     return Context(addon, key, nil, filter, part)
 end
 
--- The primer box (2.17.0; John, 2026-11-27: when a bundled AddOn is missing,
+-- The primer box (2.17.0; Dyre, 2026-11-27: when a bundled AddOn is missing,
 -- "there should be a message box on those panels telling people" what they
 -- get if they install it). SettingsTemplates.xml's
 -- DyresToolkitSettingsPrimerTemplate, made through
@@ -281,7 +281,7 @@ function ns.AddOnLoaded(addon)
 end
 
 -- Live greying below a switch that is not the row's direct parent (2.17.0;
--- found by DBR, John's screenshot: grandchildren stayed active). A row
+-- found by DBR, Dyre's screenshot: grandchildren stayed active). A row
 -- evaluates its modify predicates again only when its DIRECT parent's
 -- setting changes (Blizzard_SettingControls.lua SettingsListElementMixin:Init
 -- 297-302). Its initializer's AddEvaluateStateCVar(name) also makes it
@@ -302,7 +302,7 @@ function DyresToolkit.WatchSettings(initializer, variables)
     return initializer
 end
 
--- A greyed button row's label greys too (2.17.0; John's screenshot,
+-- A greyed button row's label greys too (2.17.0; Dyre's screenshot,
 -- 2026-11-27: "the inconsistent label enable/disable": on Forever a button
 -- row greys its button but keeps a gold label, while checkbox and slider
 -- rows grey both; Classic Era's SettingsButtonControlMixin:EvaluateState

@@ -128,7 +128,7 @@ local GATE_TEXTURE = "Interface\\Buttons\\WHITE8X8"
 local CAPTURE_SECONDS = 0.5
 -- While unlocked the outer crescent shows full, with a sample number, so its
 -- shape and place are plain (a part-filled sample looked broken) and Text
--- size shows. No "drag me" (John, 2026-11-28): the outline's tooltip says how.
+-- size shows. No "drag me" (Dyre, 2026-11-28): the outline's tooltip says how.
 local SAMPLE_FILL = 1
 local SAMPLE_AMOUNT = 1234
 -- Seconds past a shield's end before the ring hides, for timing slack.
@@ -180,7 +180,7 @@ local SHIELDS = {
         ranks = {543, 8457, 8458, 10223, 10225}},
     {key = "frostward", class = "MAGE", spell = 6143, color = {0.6, 0.92, 1}, seconds = 30,
         ranks = {6143, 8461, 8462, 10177, 28609}},
-    -- A bubble in pale ice (John, 2026-11-28). 11958 is Forever's ID (Dyre's
+    -- A bubble in pale ice (Dyre, 2026-11-28). 11958 is Forever's ID (Dyre's
     -- Buff Reminders' Ice Block chime and Good-to-Go's Camelot list use it).
     {key = "iceblock", class = "MAGE", timed = true, innermost = true, spell = 11958,
         color = {0.8, 0.97, 1}, seconds = 10, ranks = {11958}},

@@ -2131,7 +2131,7 @@ test("every greyed row watches its switches, so it greys when one is clicked", f
     equal(watched(page.buttons[1]), "DSU_SHIELD_ENABLED", "Reset size")
 end)
 
--- "Show shield icons" (a CurseForge player's request; John, 2026-11-28) ---------
+-- "Show shield icons" (a CurseForge player's request; Dyre, 2026-11-28) ---------
 
 test("Show shield icons: on by default, repaired on load, and off hides the row in and out of combat", function()
     equal(fixture().suf.db.shield.icons, true, "on by default")

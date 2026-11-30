@@ -164,7 +164,7 @@ function ns.SetSnapToGrid(snap)
     ns.db.snapToGrid = snap == true
 end
 
--- The welcome line at login (2.14.0; John, 2026-11-23: "toggle off our
+-- The welcome line at login (2.14.0; Dyre, 2026-11-23: "toggle off our
 -- welcome messages unless there is an error/problem"). One account-wide
 -- switch for every Dyre's AddOn. An AddOn asks before it prints its
 -- title-and-version line (and any "ready" line); it always prints errors
@@ -187,7 +187,7 @@ end
 local USAGE = "Use /dyre (settings), /dyre unlock, /dyre lock, /dyre grid, /dyre snap, /dyre minimap, "
     .. "or /dyre debug."
 -- The threat, tank, and swing words moved to Dyre's Threat and Combat Tools
--- in 2.16.0 (John, 2026-11-26). Its own command is /dct.
+-- in 2.16.0 (Dyre, 2026-11-26). Its own command is /dct.
 ns.MOVED_WORDS = {pull = true, tank_reset = true, tank_debug = true, debug_threat = true, debug_taunts = true,
     debug_dots = true, threat_debug = true, taunt_debug = true, swing_reset = true, debug_swing = true}
 ns.MOVED = "The threat labels, tank tools, and swing timer are now in Dyre's Threat and Combat Tools: "

@@ -1,9 +1,9 @@
 local _, ns = ...
 local DyresToolkit = ns.toolkit
 
--- The Dyre's Toolkit profile (2.10.0; John, 2026-11-15; docs/PROFILES.md).
+-- The Dyre's Toolkit profile (2.10.0; Dyre, 2026-11-15; docs/PROFILES.md).
 -- A player asked for "some kind of profile options so I don't have to set
--- it up separately for each character". John: "what I want is profiles to be
+-- it up separately for each character". Dyre: "what I want is profiles to be
 -- entirely owned by the Toolkit. Settings for every Dyre addon, positions of
 -- every widget and visual, sound selections, everything. Each character has
 -- it's own "Dyre's Toolkit Profile" that they can copy, export, etc."
@@ -13,7 +13,7 @@ local DyresToolkit = ns.toolkit
 -- character's profile, or the Defaults, or imports a text line. An AddOn
 -- cannot write or read files, so export and import are text.
 --
--- Each AddOn keeps its live settings in its own SavedVariables (John chose
+-- Each AddOn keeps its live settings in its own SavedVariables (Dyre chose
 -- this over the toolkit storing them): an AddOn without the toolkit still
 -- works, nothing moves, and the minimum toolkit version stays low. Each
 -- registers its part:
@@ -43,7 +43,7 @@ local DyresToolkit = ns.toolkit
 -- every Dyre's settings page reads its values again. A part with no refresh,
 -- or whose refresh fails, is saved, and the player is asked to reload. Never
 -- in combat. The account-wide settings (lock, grid, snap, minimap) are not in
--- a profile (John: "they are user-centric, not per character").
+-- a profile (Dyre: "they are user-centric, not per character").
 --
 -- Export format: DYRE2:profile:<data>:<checksum>, one line of printable
 -- ASCII with no "|" (an edit box reads "|" as an escape code) and no ":"
@@ -731,7 +731,7 @@ Show = function(which, text, data)
     StaticPopup_Show(which, text, nil, data)
 end
 
--- A button at the right of a settings row's control (John, 2026-11-15:
+-- A button at the right of a settings row's control (Dyre, 2026-11-15:
 -- "Can we move the "Copy" button to the right of the select?"). The client
 -- has no row with a dropdown and a button (Blizzard_SettingControls.lua), so
 -- this wraps the row initializer's InitFrame and Resetter. The settings list
@@ -813,7 +813,7 @@ local function AttachRowButton(initializer, text, onClick, tooltip, enabled)
 end
 
 -- The "Profile" section at the end of the toolkit's own page: this
--- character's name in the header (John, 2026-11-15: not seeing it "is
+-- character's name in the header (Dyre, 2026-11-15: not seeing it "is
 -- disconcerting"), "Copy settings from" (Defaults, then the other
 -- characters) with Copy at its right, Export, and Import.
 function ns.AddProfileSettings(category, layout)
@@ -828,7 +828,7 @@ function ns.AddProfileSettings(category, layout)
             "Each character has one profile, its own: its settings for every Dyre's AddOn."))
     end
     -- This character's own profile is first in the list and chosen at first,
-    -- and Copy is grey while it is chosen (John, 2026-11-15: "put my current
+    -- and Copy is grey while it is chosen (Dyre, 2026-11-15: "put my current
     -- character's profile in the list, fixed at the top, selected by default,
     -- with the "Copy" button disabled").
     local own = key or DEFAULTS

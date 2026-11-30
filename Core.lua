@@ -21,7 +21,7 @@ local TOOLKIT_FUNCTIONS = {"RegisterAddOn", "RegisterSettingsCategory", "IsLocke
 local TOOLKIT_MISSING = "Dyre's Shields Up needs Dyre's Toolkit 2.0 or later: install or update it from "
     .. "CurseForge. DSU stays off until then."
 local WIDGET_KEY = "shield"
--- The ring's name on its outline in layout mode (the hint; John, 2026-11-28:
+-- The ring's name on its outline in layout mode (the hint; Dyre, 2026-11-28:
 -- "DSU: Shields would be better"). Toolkit 2.20.0 shows "DSU: Shields" and
 -- moves the instructions to a tooltip; an older toolkit shows its prefix and
 -- the hint, "Shields Up: Shields", with no "drag to move".
@@ -241,7 +241,7 @@ local function ResetRing()
     DSU.shieldWidget:ResetPosition()
 end
 
--- Dyre's Toolkit Profile (Toolkit 2.10.0, John: one profile per character
+-- Dyre's Toolkit Profile (Toolkit 2.10.0, Dyre: one profile per character
 -- that holds "every setting for every Dyre addon"): DSU's part is
 -- DyresShieldsUpDB, whose shield table holds every setting, the ring's place,
 -- and its sizes. migratedFrom stays per character: it records this

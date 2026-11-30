@@ -199,7 +199,7 @@ local function Setup(widget)
     end
 end
 
--- Which AddOn an outline belongs to (2.17.0; John, 2026-11-27, two
+-- Which AddOn an outline belongs to (2.17.0; Dyre, 2026-11-27, two
 -- "Warning messages" outlines in layout mode: "I can't tell what the top
 -- warning messages are from"): the AddOn's title, "Dyre's " said once, before
 -- the hint. The toolkit's own widgets have none.

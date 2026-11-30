@@ -6,7 +6,7 @@ Dyre's Shields Up (DSU, `/dsu`) is a World of Warcraft: Forever AddOn that
 ships the shared shield display from Mage Tools Forever (MTF) on its own, for
 any class (author-approved: a Priest in the author's group asked for it).
 Shields only: the proc overlays (arcs and sounds), here in 1.4.x, moved to
-Dyre's Buff Reminders in 1.5.0 (John, 2026-11-20: DBR is "a better fit for
+Dyre's Buff Reminders in 1.5.0 (Dyre, 2026-11-20: DBR is "a better fit for
 all buffs/procs ... This lets DSU focus on managing just absorption shield
 rendering"). Keep this feature set; do not add speculative features or
 frameworks without agreement.
@@ -121,7 +121,7 @@ Forever.
   icon row's frame, the timed crescents' in the ring (so they grow with the
   outer crescent), each set up only in its initializeFrame. A host without
   part sliders gets the number and the icons at 100%.
-- Version 13 (John, 2026-11-28: "a bubble-like arc for mage's ice block"):
+- Version 13 (Dyre, 2026-11-28: "a bubble-like arc for mage's ice block"):
   Ice Block (11958, Forever's ID as Dyre's Buff Reminders' chime uses it, 10 s)
   is a Mage bubble: timed, innermost, pale ice {0.8, 0.97, 1}, after Frost Ward
   in the Mage's icon row. Not yet checked in client.
@@ -167,7 +167,7 @@ Forever.
   (vertical layout, proxy settings on `DyresShieldsUpDB.shield`): Shield
   display, Show the absorb amount, Sound when a shield ends and its Sound
   choice, Show shield icons (`icons`, default on; a CurseForge player's
-  request, John, 2026-11-28: "I agree with this one": off hides the icon
+  request, Dyre, 2026-11-28: "I agree with this one": off hides the icon
   row, the unlocked sample's too, in and out of combat; Icon size greys while
   it is off, found in the layout by its variable, `GreyIconSize`, since
   `AddWidgetSettings` has one predicate for every slider), then the
@@ -176,7 +176,7 @@ Forever.
   and Icon size, and Reset size for all three; labels carry no "(%)", since
   the values show the % sign. While another AddOn draws the
   ring, a greyed slider of DSU's own keeps the saved size.
-- The shield settings section (DSU 1.6.0; John, 2026-11-26: class AddOns
+- The shield settings section (DSU 1.6.0; Dyre, 2026-11-26: class AddOns
   "should surface every setting in the wrapped addon's settings, and just
   pass-through the setting to the wrapped addon"; 2026-11-27: "Fix the
   settings delegation in MTF and WTF"): Options.lua's `BuildShieldSection`
@@ -194,7 +194,7 @@ Forever.
   else the saved sizes repaired with `SanitizeScale`. Do not copy the
   toolkit's rows for anything else (lead, 2026-11-27: a copy drifts from its
   default marks, greying, and watch rules). The Reset row's name (1.6.1;
-  John, 2026-11-27, from WTF's page: one name per section, as WTF's Crowd
+  Dyre, 2026-11-27, from WTF's page: one name per section, as WTF's Crowd
   Control page): "Shield display" on a host page (`opts.resetName`, toolkit
   flag `WIDGET_RESET_NAME`; `HostResetName` for `AddHostSizes`), "Dyre's
   Shields Up" on DSU's page and with an older toolkit. The display is the same
@@ -204,12 +204,12 @@ Forever.
   the section: the "Procs moved" link and "Unlock to move it", which belong
   to DSU's page. Without sections (a toolkit older than 2.17.0), DSU's page is
   as before. Not confirmed in client.
-- One name (John, 2026-11-27: "the same name used consistently everywhere"):
+- One name (Dyre, 2026-11-27: "the same name used consistently everywhere"):
   "Shield display" (`SECTION_TITLE`) is the switch on DSU's page and on a
   host's top page, and the section's registered title, which hosts read with
   `SettingsSectionTitle` for their sub-page. DSU's page title stays
   "Dyre's Shields Up" (the AddOn).
-- Parts and greying (sections version 3; John, 2026-11-27, from his test of
+- Parts and greying (sections version 3; Dyre, 2026-11-27, from his test of
   MTF's Shield page: "when the top-level is off, the settings that are
   controlling a disabled feature should be disabled too. Also, the top-level
   disable for each section should be on the top-level MTF panel"):
@@ -248,7 +248,7 @@ Forever.
   "unlocked", sizes `scale`, `textScale`, and `iconScale`, hint
   "Shields", so the outline's label is "DSU: Shields" with toolkit 2.20.0,
   which moves the instructions to a tooltip, and "Shields Up: Shields" with an
-  older one; John, 2026-11-28: "DSU: Shields would be better, and you don't
+  older one; Dyre, 2026-11-28: "DSU: Shields would be better, and you don't
   need the 'drag me' on the widget", so the unlocked sample shows the number
   1234, not "drag me"); `onLayout`
   refreshes the display, which re-scales the number and the icons; `onUnlock`
@@ -260,7 +260,7 @@ Forever.
   when that checkout is there, else the copy in tests/toolkit (as in CI); no
   test compares the two, and a test checks that the toolkit it loads offers
   contract 2 and the functions DSU calls.
-- Dyre's Toolkit Profile (Toolkit 2.10.0; John, 2026-11-15/17: one profile
+- Dyre's Toolkit Profile (Toolkit 2.10.0; Dyre, 2026-11-15/17: one profile
   per character, owned by the Toolkit, with "every setting for every Dyre
   addon"): `JoinProfile` in Core calls `RegisterProfilePart` at
   PLAYER_LOGIN, after the settings copy from MTF or WTF and before the ring
@@ -290,7 +290,7 @@ Forever.
   the copy is new tables and the source is never written. It records
   `migratedFrom` and says once "Copied your shield settings from <AddOn>."
   An AddOn disabled at that login is not loaded, so nothing is copied.
-- Proc cues moved to Dyre's Buff Reminders (1.5.0; John, 2026-11-20, "start").
+- Proc cues moved to Dyre's Buff Reminders (1.5.0; Dyre, 2026-11-20, "start").
   DSU 1.4.x drew proc arcs and played their sounds through Dyre's Toolkit's
   proc engine (2.11); DBR 1.13.0 (Toolkit 2.12.0) now holds the catalog, the
   art, the localized Missile Barrage macro, `procsWithSAO`, and the

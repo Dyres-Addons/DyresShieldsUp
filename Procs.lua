@@ -1,6 +1,6 @@
 local _, DSU = ...
 
--- Proc cues moved to Dyre's Buff Reminders in 1.5.0 (John, 2026-11-20: DBR is
+-- Proc cues moved to Dyre's Buff Reminders in 1.5.0 (Dyre, 2026-11-20: DBR is
 -- "a better fit for all buffs/procs ... This lets DSU focus on managing just
 -- absorption shield rendering"). DSU 1.4.x drew the proc arcs and played
 -- their sounds through Dyre's Toolkit's proc engine; DBR 1.13.0 now holds the

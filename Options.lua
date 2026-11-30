@@ -14,9 +14,9 @@ local REQUIRED_SETTINGS = {
 
 -- The shield section's key, for Dyre's Toolkit's settings sections (2.17.0):
 -- Mage Tools Forever's and Warlock Tools Forever's Shield pages show these
--- same rows and pass each change through to DSU (John, 2026-11-26).
+-- same rows and pass each change through to DSU (Dyre, 2026-11-26).
 local SECTION_KEY = "shield"
--- The section's one name (John, 2026-11-27: "the same name used consistently
+-- The section's one name (Dyre, 2026-11-27: "the same name used consistently
 -- everywhere"): its switch here, the title hosts read with
 -- SettingsSectionTitle for their sub-page, and their top page's switch.
 local SECTION_TITLE = "Shield display"
@@ -83,7 +83,7 @@ local function ShieldOwnerNote(display)
 end
 
 -- Whether a row can be changed: DSU draws the ring, and every switch above
--- the row is on (John, 2026-11-27: "when the top-level is off, the settings
+-- the row is on (Dyre, 2026-11-27: "when the top-level is off, the settings
 -- that are controlling a disabled feature should be disabled too"). The whole
 -- chain is checked, also on a host's sub-page where "Shield display" itself
 -- is on the host's top page.
@@ -154,7 +154,7 @@ local function SetSize(name, value)
     DSU.RefreshShield()
 end
 
--- The Reset size row's name on a host page (John, 2026-11-27: one name per
+-- The Reset size row's name on a host page (Dyre, 2026-11-27: one name per
 -- section, as WTF's Crowd Control page): "Shield display" with a toolkit
 -- that can rename the row (WIDGET_RESET_NAME); else the AddOn's title, as
 -- the toolkit's own row says.
@@ -230,7 +230,7 @@ end
 -- through ctx.variable. Settings are read only in get, set, and predicates,
 -- since a host can build its page before DSU's PLAYER_LOGIN. The display is
 -- the same for every class, so ctx.class and ctx.filter change nothing.
--- ctx.part (sections version 3; John, 2026-11-27: "the top-level disable for
+-- ctx.part (sections version 3; Dyre, 2026-11-27: "the top-level disable for
 -- each section should be on the top-level MTF panel"): "master" is "Shield
 -- display" alone, for a host's top page; "rest" is every other row, for the
 -- host's Shield page; "all" (or none, before version 3) is both.
@@ -281,7 +281,7 @@ local function BuildShieldSection(page, layout, ctx)
         dropdown:SetParentInitializer(soundSwitch, function() return DSU.db.shield.breakSound end)
     end
     -- Right above the sizes, so it sits by Icon size (a CurseForge player's
-    -- request; John, 2026-11-28: "I agree with this one").
+    -- request; Dyre, 2026-11-28: "I agree with this one").
     GreyUnlessOwner(Flag(page, V("DSU_SHIELD_ICONS"), "Show shield icons", "icons", true,
         "Shows the icon of each shield under the crescent." .. note), display, UNDER_DISPLAY, watchDisplay)
     local toolkit = DSU.toolkit or DSU.Toolkit()
