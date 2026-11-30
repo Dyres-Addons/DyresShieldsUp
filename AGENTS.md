@@ -75,8 +75,8 @@ Forever.
   Fading slow disappear). The client plays no game sound by path
   (RaidWarning.ogg stayed silent), while an AddOn's file plays, also through
   `C_UnitAuras.AddAuraSound` when a buff runs out. Turning the sound on, or
-  choosing one, plays it once. The sounds are licensed to Vertiso Corporation
-  from Envato (Elements and AudioJungle; the author keeps the license files,
+  choosing one, plays it once. The sounds are licensed from Envato
+  (Elements and AudioJungle; the author keeps the license files,
   not in Git); they are not under the MIT License.
 - Version 8 (with MTF and WTF): no AddOn ships sound files (author-approved:
   one copy for all of Dyre's AddOns). The break sound comes from the library
