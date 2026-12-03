@@ -26,11 +26,14 @@ A crescent beside your character that shows how much shield you have left, for a
 
 ## Screenshots
 
-Upload these from `artwork/screenshots/`, with these captions:
+Upload the PNG files in the project's Images (Media) tab, each with its title
+and caption. CurseForge's support pages state no format for these images
+(only the logo must be a PNG), so use the PNGs.
 
-| File | Caption |
-| --- | --- |
-| shield-display.png | The shield display: your remaining absorb, with an icon for each shield that is up. |
+| File | Title | Caption |
+| --- | --- | --- |
+| artwork/screenshots/shield-display.png | The shield display | The shield display: your remaining absorb, with an icon for each shield that is up. |
+| artwork/screenshots/sacrifice-shield.png | Sacrifice | A Warlock's Voidwalker Sacrifice shows as a purple crescent beside you, with the amount it can still absorb and its icon above. |
 
 ## Description
 

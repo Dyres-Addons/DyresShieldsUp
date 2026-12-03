@@ -27,6 +27,11 @@ out of the runtime release ZIP; the TOC uses a built-in client icon
 - `screenshots/shield-display.png`: the shield display with its crescents,
   absorb amount, and shield icons (captured by the author on the Forever beta
   client with Mage Tools Forever, which draws the same display).
+- `screenshots/sacrifice-shield.png` (2026-11-27): a Warlock's Voidwalker
+  Sacrifice: the purple crescent, 321 left to absorb, the Sacrifice icon
+  above, and the Voidwalker at 0%. Cropped to drop Decursive's bar at the
+  left, which also cuts the tip of the Voidwalker's horn. Also in Warlock
+  Tools Forever's gallery.
 
 Retake a screenshot when the feature it shows changes visibly.
 
