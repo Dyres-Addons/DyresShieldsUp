@@ -4,7 +4,7 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
-## 1.8.1
+## 1.8.2
 ### Fixes
 
 - Shields now stay on screen until they're broken. Before, the crescent and the number vanished once a shield, such as Power Word: Shield, had less than 5% of your health left. Paladins with Seal of Fury up still don't see its tiny shield on every hit, so the display doesn't flash. Thanks to InevitableHawk on CurseForge.

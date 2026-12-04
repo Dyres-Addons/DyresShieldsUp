@@ -636,13 +636,14 @@ test("texture paths follow the AddOn's folder", function()
 end)
 test("login prints the banner from the TOC and the ready hint", function()
     local state = fixture()
-    equal(state.messages[1], "DSU: Dyre's Shields Up 1.8.0 by Dyre")
+    -- The version from the TOC, so a release changes no test.
+    equal(state.messages[1], "DSU: Dyre's Shields Up " .. state.toc.Version .. " by Dyre")
     equal(state.messages[2], "DSU:   Ready. Type /dsu to open the settings.")
     equal(#state.messages, 2, "nothing else at login")
     equal(state.toc.Category, "Buffs & Debuffs")
 end)
 test("the welcome follows Dyre's Toolkit's switch; problems always show", function()
-    local BANNER = "DSU: Dyre's Shields Up 1.8.0 by Dyre"
+    local BANNER = "DSU: Dyre's Shields Up " .. fixture().toc.Version .. " by Dyre"
     -- Shown: no toolkit (then the install line follows), a toolkit without
     -- ShowWelcome, and ShowWelcome true.
     equal(fixture({noToolkit = true}).messages[1], BANNER, "no toolkit")
