@@ -24,8 +24,10 @@ local addonName, ns = ...
 -- the shield's length; out of combat your buffs are read too, so a shield that
 -- broke early hides then.
 --
--- Tiny absorbs never show (a Paladin's Seal of Righteousness gives one of
--- 10-20 points, used up at once, so the ring flickered). The absorb cannot be
+-- While Seal of Fury is up, tiny absorbs never show (the seal gives a few
+-- points with every melee hit, used up at once, so the ring flickered). Any
+-- other time every absorb shows to its last point (a player's report: Power
+-- Word: Shield vanished with a fifth of it left). The absorb cannot be
 -- compared, so a hidden gate bar does it: its range is one point wide, ending
 -- at the minimum, so its fill is empty below the minimum and full from it. A
 -- clipping frame spans that fill, and the crescent sits inside it; the number
@@ -63,7 +65,7 @@ local addonName, ns = ...
 -- other copy says which AddOn shows it. Version 1 copies elect among every
 -- registered copy, so a version 1 copy stands down for any newer one.
 
-local VERSION = 13
+local VERSION = 14
 local REGISTRY_NAME = "ShieldForeverRegistry"
 
 local ARC_TEXTURE = "Interface\\AddOns\\" .. addonName .. "\\Textures\\ShieldArc"
@@ -117,6 +119,10 @@ local BACKGROUND_ALPHA = 0.35
 -- every real shield (rank 1 Power Word: Shield absorbs 44).
 local MIN_ABSORB = 25
 local MIN_ABSORB_SHARE = 0.05
+-- The minimum holds only while Seal of Fury is up (Dyre, 2026-12-04: gate on
+-- the seal that makes the tiny absorbs, not on the class). Every rank, matched
+-- by name: Dyre's Buff Reminders' list (Forever's IDs from ForeverAuras).
+local SEAL_OF_FURY = {20163, 20419, 20421, 20422, 20423, 1311649, 1311656}
 -- How far below the frame the gate reaches, so the number under it shows.
 -- The number's gate and clip, in the number's own units: room for the widest
 -- abbreviated absorb.
@@ -212,8 +218,8 @@ local copy = {version = VERSION, addon = addonName, protocol = 2, eligible = fal
 registry.copies[#registry.copies + 1] = copy
 
 local host
-local shield = {names = {}, ends = {}, logged = {}, latest = nil, otherEnds = nil, lastEnd = 0, soundIDs = {},
-    deferred = false}
+local shield = {names = {}, furyNames = {}, fury = false, ends = {}, logged = {}, latest = nil, otherEnds = nil,
+    lastEnd = 0, soundIDs = {}, deferred = false}
 local frame
 
 -- The copy that draws the ring: among the copies taking part, the newest
@@ -547,7 +553,8 @@ local function UpdateFill()
     frame.timeBar.timeKey = nil
     frame.bar:Show()
     frame.visible:SetAlpha(absorb)
-    local minimum = MinimumAbsorb()
+    -- Without Seal of Fury any point left fills the gate.
+    local minimum = shield.fury and MinimumAbsorb() or 1
     frame.gate:SetMinMaxValues(minimum - 1, minimum)
     frame.gate:SetValue(absorb)
     frame.textGate:SetMinMaxValues(minimum - 1, minimum)
@@ -682,11 +689,21 @@ local function OnShieldCast(spellID)
     if IsSecret(spellID) or type(spellID) ~= "number" then
         return
     end
-    local entry = shield.names[C_Spell.GetSpellName(spellID)]
+    local name = C_Spell.GetSpellName(spellID)
+    -- Seal of Fury from its cast (readable in combat); its buff ends it out
+    -- of combat (CheckBuffs). Another seal or a Judgement in combat leaves the
+    -- minimum on until then: a few hidden points, never the flicker.
+    if name and shield.furyNames[name] then
+        shield.fury = true
+        ShieldDisplay.Refresh()
+        return
+    end
+    local entry = shield.names[name]
     if not entry then
         return
     end
-    shield.ends[entry.key] = GetTime() + entry.seconds
+    -- The buff may be read before the cast event: a later end from it stays.
+    shield.ends[entry.key] = math.max(shield.ends[entry.key] or 0, GetTime() + entry.seconds)
     if not entry.timed then
         shield.latest = entry.key
     end
@@ -735,6 +752,13 @@ local function CheckBuffs()
         or type(C_UnitAuras.GetAuraDataBySpellName) ~= "function" then
         return
     end
+    local fury = false
+    for furyName in pairs(shield.furyNames) do
+        if type(C_UnitAuras.GetAuraDataBySpellName("player", furyName, "HELPFUL")) == "table" then
+            fury = true
+        end
+    end
+    shield.fury = fury
     local anyKnown = false
     for _, entry in ipairs(SHIELDS) do
         local name = C_Spell.GetSpellName(entry.spell)
@@ -748,9 +772,12 @@ local function CheckBuffs()
             if PlainClient() and shield.logged[entry.key] == nil and not IsSecret(aura.spellId) then
                 shield.logged[entry.key] = BASE_ABSORB[aura.spellId]
             end
+            -- The buff's own end; without one, the end kept from the cast, unless
+            -- it has passed while the buff is still up.
             local expires = aura.expirationTime
+            local kept = shield.ends[entry.key]
             local ends = type(expires) == "number" and not IsSecret(expires) and expires > 0 and expires
-                or shield.ends[entry.key] or GetTime() + entry.seconds
+                or kept and kept > GetTime() and kept or GetTime() + entry.seconds
             if shield.ends[entry.key] ~= ends then
                 shield.ends[entry.key] = ends
                 if not entry.timed then
@@ -1234,6 +1261,12 @@ local function Start()
             shield.names[name] = entry
         end
     end
+    for _, spellID in ipairs(SEAL_OF_FURY) do
+        local name = C_Spell.GetSpellName(spellID)
+        if name then
+            shield.furyNames[name] = true
+        end
+    end
     CreateRing()
     CreateIcons()
     CreateSample()
@@ -1349,7 +1382,8 @@ function ShieldDisplay.ReportDebug(report)
         -- The ring's opacity is the absorb; this shows what the client made of it.
         if frame then
             local alpha = frame.visible:GetAlpha()
-            Report("ringAlpha=" .. Describe(alpha) .. " minimumAbsorb=" .. MinimumAbsorb())
+            Report("ringAlpha=" .. Describe(alpha) .. " minimumAbsorb=" .. MinimumAbsorb()
+                .. " sealOfFury=" .. tostring(shield.fury))
         end
     end)
     Step("maxHealth", function()

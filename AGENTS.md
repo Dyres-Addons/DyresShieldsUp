@@ -69,6 +69,24 @@ Forever.
   StatusBar, one point wide and ending at the minimum, takes it as its value,
   and a clipping frame anchored to the gate's fill holds the crescent and the
   number (confirmed on a Paladin). Fixed constants, no setting.
+- Version 14 (a player's report, InevitableHawk on CurseForge, 2026-12-04:
+  Power Word: Shield "disappearing before the shield is broken all the way"):
+  the v5 minimum hid every shield in its last 5% of max health (a fifth of
+  a rank 10 Power Word: Shield at 4000 health). The tiny absorbs come from
+  Forever's Seal of Fury (Dyre: a few points with every melee hit; v5 called
+  it Seal of Righteousness), so the v5 minimum holds only while that seal is
+  up (Dyre, 2026-12-04: gate on the seal, not the class); any other time the
+  gates' minimum is 1 point, so every absorb shows to its last point. The
+  seal: its cast (`UNIT_SPELLCAST_SUCCEEDED`, by name, every rank in
+  `SEAL_OF_FURY`, Dyre's Buff Reminders' IDs) turns it on, also in combat;
+  `CheckBuffs` sets it from the buff whenever buffs are readable. Another
+  seal or a Judgement in combat leaves it on until buffs are read again.
+  `/dsu debug_shield` prints `sealOfFury`. Not yet checked in client.
+  Durations (same version): a shield's end comes from its buff whenever
+  buffs are readable; `seconds` in `SHIELDS` (each spell's longest Classic
+  rank) is only the end from a cast until the buff is read. A cast never
+  shortens an end read from the buff (the buff can be read first), and a buff
+  still up with no end to read never keeps an end that has passed.
 - Version 6 (with MTF and WTF; found in client): the break sound is one of
   the AddOn's own files in Sounds/, byte-identical in all three, chosen in a
   dropdown under the sound switch (author-approved: a default you can change,

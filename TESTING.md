@@ -92,9 +92,12 @@ carry over:
 - [ ] As a Mage, Ice Block draws the pale ice innermost arc and its icon, in
       and out of combat, drains over 10 s, and both go when it ends or is
       cancelled; `/dsu debug_shield` confirms ID 11958.
-- [ ] As a Paladin with Seal of Righteousness, its 10-20 point shield never
-      shows the crescent, in or out of combat; a Power Word: Shield on you
-      still does. `/dsu debug_shield` shows `minimumAbsorb`.
+- [ ] As a Paladin with Seal of Fury up (cast out of combat and in combat),
+      its tiny shield on each melee hit never shows the crescent, in or out
+      of combat. `/dsu debug_shield` shows `minimumAbsorb` and
+      `sealOfFury=true`; with no Seal of Fury, `sealOfFury=false`.
+- [ ] Power Word: Shield (your own and another Priest's) stays shown, the
+      crescent and the number, until its last point, in and out of combat.
 - [ ] Without Dyre's Sounds, the display works and turning the break sound on
       says once in chat to install it; with it, the sound list shows Dyre's
       Picks and the imp sounds, and the chosen sound plays when a shield ends.
@@ -136,7 +139,7 @@ carry over:
       out of combat, with no gap, and the unlocked sample's icons too; Icon
       size greys the moment it is clicked, on DSU's page and on MTF's and
       WTF's Shield pages; on again, the icons come back at their size.
-- [ ] A tiny absorb (Seal of Righteousness) shows neither the crescent nor
+- [ ] A tiny absorb (Seal of Fury) shows neither the crescent nor
       the number, at any Text size.
 - [ ] `/dsu unlock`, `/dyre unlock`, the minimap button, and "Unlock frames"
       each unlock every Dyre's AddOn's frames with one chat line from the

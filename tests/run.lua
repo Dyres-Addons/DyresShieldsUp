@@ -47,8 +47,9 @@ local SPELLS = {
     [6143] = "Frost Ward", [17] = "Power Word: Shield", [592] = "Power Word: Shield", [6229] = "Shadow Ward",
     [7812] = "Sacrifice", [642] = "Divine Shield", [498] = "Divine Protection",
     [1022] = "Blessing of Protection", [11958] = "Ice Block", [585] = "Smite", [25217] = "Power Word: Shield",
+    [20163] = "Seal of Fury", [1311649] = "Seal of Fury",
 }
-local POWER_WORD_SHIELD, ICE_BARRIER, SMITE = 17, 11426, 585
+local POWER_WORD_SHIELD, ICE_BARRIER, SMITE, SEAL_OF_FURY = 17, 11426, 585, 1311649
 
 -- A secret stands in for the client's opaque combat values; tests mark them with
 -- issecretvalue, and any comparison or concatenation with one raises an error.
@@ -812,6 +813,27 @@ test("a shield another player puts on you shows, also after a reload", function(
     equal(reloaded.ring().shown, true)
     equal(reloaded.ring().bar.barColor[3], 0.85, "Power Word: Shield white")
 end)
+test("a shield stays shown until its buff ends, never cut short by the cast's own time", function()
+    -- The buff read before the cast event, lasting longer than the table's 30 s.
+    local state = fixture({class = "PRIEST"})
+    state.buffs["Power Word: Shield"] = {name = "Power Word: Shield", expirationTime = state.now + 45}
+    state.emit("UNIT_AURA", "player")
+    state.cast(POWER_WORD_SHIELD)
+    state.now = state.now + 35
+    state.runTimers()
+    equal(state.ring().shown, true, "the buff's 45 s, not the cast's 30 s")
+    state.now = state.now + 11
+    state.buffs["Power Word: Shield"] = nil
+    state.emit("UNIT_AURA", "player")
+    equal(state.ring().shown, false, "gone with its buff")
+    -- A buff still up with no end to read: the passed cast time does not hide it.
+    local other = fixture({class = "PRIEST"})
+    other.cast(POWER_WORD_SHIELD)
+    other.now = other.now + 31
+    other.buffs["Power Word: Shield"] = {name = "Power Word: Shield"}
+    other.emit("UNIT_AURA", "player")
+    equal(other.ring().shown, true, "the buff is still up")
+end)
 test("every crescent is centered on the ring, also the outer one inside the taller clip", function()
     local ring = fixture({class = "PALADIN"}).ring()
     local bubble
@@ -827,8 +849,9 @@ test("every crescent is centered on the ring, also the outer one inside the tall
     equal(ring.bar.points[2][5], 160 * (1 - 118 / 128) / 2)
     equal(bubble.points[2][5], 160 * (1 - 70 / 128) / 2)
 end)
-test("a tiny absorb stays hidden: a gate bar ending at the minimum clips the ring", function()
+test("with Seal of Fury up a tiny absorb stays hidden: a gate bar ending at the minimum clips the ring", function()
     local state = fixture({class = "PALADIN"})
+    state.cast(SEAL_OF_FURY)
     state.emit("UNIT_ABSORB_AMOUNT_CHANGED", "player")
     local ring = state.ring()
     equal(ring.shown, true)
@@ -854,14 +877,55 @@ test("a tiny absorb stays hidden: a gate bar ending at the minimum clips the rin
 end)
 test("the minimum is 25 points when health is low or secret", function()
     local state = fixture({class = "PALADIN"})
+    state.cast(SEAL_OF_FURY)
     state.maxHealth = 200
     state.emit("UNIT_MAXHEALTH", "player")
     equal(state.ring().gate.maxValue, 25, "5% of 200 is below 25 points")
     state.maxHealth = secret()
     state.secrets[state.maxHealth] = true
-    state.cast(POWER_WORD_SHIELD)
+    state.emit("UNIT_MAXHEALTH", "player")
     equal(state.ring().gate.minValue, 24, "secret health is never read")
     equal(state.ring().gate.maxValue, 25)
+end)
+test("every absorb shows to its last point; the minimum holds only while Seal of Fury is up", function()
+    -- A player's report: Power Word: Shield vanished with a fifth of it left,
+    -- under 5% of max health.
+    local state = fixture({class = "PRIEST"})
+    state.maxHealth = 4000
+    state.cast(POWER_WORD_SHIELD)
+    local ring = state.ring()
+    equal(ring.shown, true)
+    equal(ring.gate.minValue, 0, "any point left fills the gate")
+    equal(ring.gate.maxValue, 1)
+    equal(ring.textGate.minValue, 0, "and the number stays too")
+    equal(ring.textGate.maxValue, 1)
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.emit("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+    equal(ring.gate.maxValue, 1, "also in combat, as damage wears it down")
+    -- An absorb it cannot name, on a Paladin without the seal.
+    local paladin = fixture({class = "PALADIN"})
+    paladin.maxHealth = 4000
+    paladin.emit("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+    equal(paladin.ring().gate.maxValue, 1, "no Seal of Fury, no minimum")
+    -- The seal, read from your buffs out of combat (up before a reload).
+    paladin.buffs["Seal of Fury"] = {name = "Seal of Fury", expirationTime = paladin.now + 30}
+    paladin.emit("UNIT_AURA", "player")
+    equal(paladin.ring().gate.maxValue, 200, "5% of 4000 health while the seal is up")
+    paladin.buffs["Seal of Fury"] = nil
+    paladin.emit("UNIT_AURA", "player")
+    equal(paladin.ring().gate.maxValue, 1, "the seal gone, the minimum goes")
+    -- Cast in combat: buffs cannot be read, so the cast turns it on.
+    paladin.combat = true
+    paladin.emit("PLAYER_REGEN_DISABLED")
+    paladin.cast(SEAL_OF_FURY)
+    paladin.emit("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+    equal(paladin.ring().gate.maxValue, 200, "the cast, read in combat")
+    -- Out of combat, the buff says it has gone.
+    paladin.combat = false
+    paladin.emit("PLAYER_REGEN_ENABLED")
+    paladin.emit("UNIT_ABSORB_AMOUNT_CHANGED", "player")
+    equal(paladin.ring().gate.maxValue, 1, "read again after combat")
 end)
 test("unlocked, the gate is open so the sample shows", function()
     local state = fixture()
@@ -1060,7 +1124,7 @@ test("/dsu debug_shield runs every step", function()
     state.clear()
     state.slash("debug_shield")
     local text = table.concat(state.messages, "|")
-    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v13 (running)")
+    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v14 (running)")
     contains(text, "minimumAbsorb=75")
     contains(text, "the absorb total shows above your character")
     equal(text:find("failed", 1, true), nil, "every debug step ran")
@@ -1753,7 +1817,7 @@ test("the kept display size slider has the gold default mark; an older Toolkit g
 end)
 test("a newer copy elsewhere takes over; DSU takes over from an older one", function()
     local newer = fixture({shieldCopies = {{addon = "MageToolsForever", before = true, runs = true,
-        version = 13}}})
+        version = 15}}})
     equal(newer.suf.ShieldDisplay.IsOwner(), false)
     local older = fixture({shieldCopies = {{addon = "WarlockToolsForever", runs = true, version = 2}}})
     equal(older.suf.ShieldDisplay.IsOwner(), true)

@@ -42,8 +42,10 @@ shield is used up.
   Sounds**, which the CurseForge app installs with DSU; otherwise get it from
   CurseForge or github.com/Dyres-Addons/DyresSounds. Without it, DSU works but
   plays no sound.
-- Tiny absorbs (under 25 points or 5% of your health, whichever is larger,
-  such as a Paladin's Seal of Righteousness) never show.
+- While a Paladin's Seal of Fury is up, tiny absorbs (under 25 points or 5%
+  of your health, whichever is larger) never show, so its small shield on
+  every melee hit doesn't flash the display. Any other time every shield
+  shows until its last point.
 - Locked (the default), it never blocks clicks on the world. Unlocked, it
   shows a full sample of every part, outlined, to drag; `/dsu reset` puts it
   back.
