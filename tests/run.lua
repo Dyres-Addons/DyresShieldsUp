@@ -47,9 +47,11 @@ local SPELLS = {
     [6143] = "Frost Ward", [17] = "Power Word: Shield", [592] = "Power Word: Shield", [6229] = "Shadow Ward",
     [7812] = "Sacrifice", [642] = "Divine Shield", [498] = "Divine Protection",
     [1022] = "Blessing of Protection", [11958] = "Ice Block", [585] = "Smite", [25217] = "Power Word: Shield",
-    [20163] = "Seal of Fury", [1311649] = "Seal of Fury",
+    [20163] = "Seal of Fury", [1311649] = "Seal of Fury", [6788] = "Weakened Soul",
+    [25771] = "Forbearance", [1020] = "Divine Shield", [1311015] = "Templar's Bulwark",
 }
 local POWER_WORD_SHIELD, ICE_BARRIER, SMITE, SEAL_OF_FURY = 17, 11426, 585, 1311649
+local WEAKENED_SOUL, FORBEARANCE, DIVINE_SHIELD, TEMPLARS_BULWARK = 6788, 25771, 642, 1311015
 
 -- A secret stands in for the client's opaque combat values; tests mark them with
 -- issecretvalue, and any comparison or concatenation with one raises an error.
@@ -67,7 +69,7 @@ end
 local function fixture(options)
     options = options or {}
     local state = {frames = {}, messages = {}, now = 100, combat = false, secrets = {}, settings = {},
-        categories = {}, opened = nil, buffs = {}}
+        categories = {}, opened = nil, buffs = {}, debuffs = {}}
     local env = setmetatable({}, {__index = _G})
     env._G = env
     env.SlashCmdList = options.slashCmdList or {}
@@ -93,9 +95,30 @@ local function fixture(options)
         local class = options.class or "PRIEST"
         return class:sub(1, 1) .. class:sub(2):lower(), class
     end
+    -- The spells you know: a Priest knows Power Word: Shield unless options.known says otherwise.
+    local class = options.class or "PRIEST"
+    state.known = options.known or (class == "PRIEST" and {[POWER_WORD_SHIELD] = true})
+        or (class == "PALADIN" and {[DIVINE_SHIELD] = true}) or {}
+    env.IsPlayerSpell = function(spellID) return state.known[spellID] == true end
     env.GetTime = function() return state.now end
-    -- The toolkit's profile key, "Name - Realm".
-    env.UnitName = function(unit) if unit == "player" then return "Samara" end end
+    -- The toolkit's profile key, "Name - Realm". state.group: your party or
+    -- raid, {unit, name, realm, debuffs}; state.target: {friendly, name, realm}
+    -- (named Bryn unless given).
+    state.group = {}
+    local function member(unit)
+        for _, entry in ipairs(state.group) do
+            if entry.unit == unit then return entry end
+        end
+    end
+    state.member = member
+    env.UnitName = function(unit)
+        if unit == "player" then return "Samara" end
+        if unit == "target" and state.target then return state.target.name or "Bryn", state.target.realm end
+        local entry = member(unit)
+        if entry then return entry.name, entry.realm end
+    end
+    env.IsInRaid = function() return state.raid == true end
+    env.GetNumGroupMembers = function() return #state.group > 0 and #state.group + 1 or 0 end
     env.GetRealmName = function() return "Forever" end
     env.InCombatLockdown = function() return state.combat end
     env.issecretvalue = function(value) return state.secrets[value] == true end
@@ -140,11 +163,20 @@ local function fixture(options)
     -- Classic Era and Anniversary: no engine aura slots, aura reads by index (also
     -- in combat), and nothing secret. state.auras is the player's buffs.
     state.auras = {}
+    state.harmful = {}
     if options.classic then
         options.noAuraContainer = true
         state.absorb = 0
         state.secrets = {}
-        env.UnitExists = function(unit) return unit == "player" end
+    end
+    state.targetDebuffs = {}
+    env.UnitExists = function(unit)
+        return unit == "player" or (unit == "target" and state.target ~= nil) or member(unit) ~= nil
+    end
+    env.UnitCanAssist = function(unit, other)
+        equal(unit, "player")
+        equal(other, "target")
+        return state.target ~= nil and state.target.friendly == true
     end
     state.maxHealth = 1500
     env.UnitGetTotalAbsorbs = function(unit) equal(unit, "player") return state.absorb end
@@ -211,26 +243,53 @@ local function fixture(options)
         end,
         -- As in client, AddOn code cannot read auras in combat.
         GetAuraDataBySpellName = function(unit, name, filter)
-            equal(unit, "player")
-            equal(filter, "HELPFUL")
+            equal(unit == "player" or unit == "target" or member(unit) ~= nil, true, "you, your target, or your group")
+            equal(filter == "HELPFUL" or filter == "HARMFUL", true, "a buff or a debuff")
             if state.combat then error("Auras cannot be accessed when secret while tainted") end
             -- As in client (DBR 1.13.2, an encounter): nothing comes back under
             -- an aura restriction, though the buff is up.
             if state.encounter or state.pvp then return nil end
+            if unit == "target" then
+                equal(filter, "HARMFUL", "only the target's debuffs are read")
+                return state.target and state.targetDebuffs[name]
+            end
+            if member(unit) then
+                equal(filter, "HARMFUL", "only a group member's debuffs are read")
+                return (member(unit).debuffs or {})[name]
+            end
+            if filter == "HARMFUL" then return state.debuffs[name] end
             return state.buffs[name]
         end,
     }
     if options.classic then
         -- Classic reads auras by index, also in combat.
         env.C_UnitAuras.GetAuraDataByIndex = function(unit, index, filter)
+            if unit == "target" then
+                equal(filter, "HARMFUL")
+                return state.target and state.targetHarmful and state.targetHarmful[index]
+            end
             equal(unit, "player")
+            if filter == "HARMFUL" then return state.harmful[index] end
             equal(filter, "HELPFUL")
             return state.auras[index]
         end
         env.C_UnitAuras.AddAuraSound, env.C_UnitAuras.RemoveAuraSound = nil, nil
         -- Readable in combat too, from the same buffs.
         env.C_UnitAuras.GetAuraDataBySpellName = function(unit, name, filter)
+            if unit == "target" then
+                for _, aura in ipairs(state.target and state.targetHarmful or {}) do
+                    if aura.name == name then return aura end
+                end
+                return nil
+            end
+            if member(unit) then return (member(unit).debuffs or {})[name] end
             equal(unit, "player")
+            if filter == "HARMFUL" then
+                for _, aura in ipairs(state.harmful) do
+                    if aura.name == name then return aura end
+                end
+                return state.debuffs[name]
+            end
             equal(filter, "HELPFUL")
             for _, aura in ipairs(state.auras) do
                 if aura.name == name then return aura end
@@ -387,7 +446,10 @@ local function fixture(options)
             end
             self.events[event] = true
         end
-        function object:RegisterUnitEvent(event, unit) self.unitEvents[event] = unit end
+        function object:RegisterUnitEvent(event, ...)
+            self.unitEvents[event] = {}
+            for _, unit in ipairs({...}) do self.unitEvents[event][unit] = true end
+        end
         function object:UnregisterEvent(event) self.events[event] = nil end
         function object:UnregisterAllEvents() self.events, self.unitEvents = {}, {} end
         function object:SetScript(script, callback) self.scripts[script] = callback end
@@ -405,11 +467,15 @@ local function fixture(options)
         function object:StartMoving() self.moving = true end
         function object:StopMovingOrSizing() self.moving = false end
         function object:SetText(text) self.text = text end
+        function object:GetText() return self.text end
         function object:SetTexture(texture) self.texture = texture end
         function object:CreateTexture() return widget("Texture", nil, self) end
         function object:CreateFontString() return widget("FontString", nil, self) end
         function object:AddAuraSlot(key, filter, slotOptions)
             self.slots = self.slots or {}
+            -- As the lockout timer showed in client (Dyre, 2026-12-05): a slot
+            -- added after the container has its unit is never drawn.
+            if self.unit ~= nil then self.slotAfterUnit = true end
             local button = widget("Button", nil, self)
             button.display = {}
             function button:SetIcon(region) self.display.icon = region end
@@ -423,6 +489,14 @@ local function fixture(options)
                 ids = slotOptions.candidateFilters.includeSpellIDs}
             return button
         end
+        function object:SetAuraSlotCandidateFilters(key, filters)
+            for _, slot in ipairs(self.slots or {}) do
+                if slot.key == key then slot.ids = filters.includeSpellIDs end
+            end
+        end
+        function object:SetHideCountdownNumbers(hide) self.hideNumbers = hide end
+        function object:SetCooldown(start, duration) self.started, self.length = start, duration end
+        function object:SetTexCoord() end
         function object:SetUnit(unit) self.unit = unit end
         function object:UpdateAllAuras() self.updates = (self.updates or 0) + 1 end
         -- Unknown methods (layout, colors, and so on) do nothing here.
@@ -473,9 +547,9 @@ local function fixture(options)
     end
     function state.emit(event, ...)
         for _, frame in ipairs(state.frames) do
-            local unit = frame.unitEvents[event]
+            local units = frame.unitEvents[event]
             local first = ...
-            if frame.events[event] or (unit and unit == first) then
+            if frame.events[event] or (units and units[first]) then
                 frame.scripts.OnEvent(frame, event, ...)
             end
         end
@@ -607,6 +681,16 @@ local function fixture(options)
     function state.cast(spellID)
         state.emit("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-" .. spellID, spellID)
     end
+    -- A cast as the client sends it: SENT with the target's name (nil for a
+    -- spell only for yourself), then SUCCEEDED with the same cast GUID.
+    state.castCount = 0
+    function state.castOn(spellID, target)
+        state.castCount = state.castCount + 1
+        local guid = "Cast-" .. state.castCount
+        state.emit("UNIT_SPELLCAST_SENT", "player", target, guid, spellID)
+        state.emit("UNIT_SPELLCAST_SUCCEEDED", "player", guid, spellID)
+    end
+    function state.lockFrame() return state.suf.ShieldDisplay.lockFrame end
     function state.ring() return state.suf.ShieldDisplay.frame end
     -- A frame's center on screen.
     function state.center(frame)
@@ -788,7 +872,7 @@ end)
 test("each class's row holds its own shields first, then the shared ones", function()
     local rows = {WARRIOR = {"powerwordshield", "blessingofprotection"},
         WARLOCK = {"shadowward", "sacrifice", "powerwordshield", "blessingofprotection"},
-        PALADIN = {"divineshield", "divineprotection", "powerwordshield", "blessingofprotection"},
+        PALADIN = {"divineshield", "divineprotection", "templarsbulwark", "powerwordshield", "blessingofprotection"},
         MAGE = {"icebarrier", "manashield", "fireward", "frostward", "iceblock", "powerwordshield",
             "blessingofprotection"}}
     -- An icon's place left to right.
@@ -1125,7 +1209,7 @@ test("/dsu debug_shield runs every step", function()
     state.clear()
     state.slash("debug_shield")
     local text = table.concat(state.messages, "|")
-    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v14 (running)")
+    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v16 (running)")
     contains(text, "minimumAbsorb=75")
     contains(text, "the absorb total shows above your character")
     equal(text:find("failed", 1, true), nil, "every debug step ran")
@@ -1138,7 +1222,7 @@ test("the ring is a toolkit widget, and the saved place and size carry over", fu
         scale = 120}}})
     local ring = state.ring()
     local widgets = state.toolkit.Widgets("DyresShieldsUp")
-    equal(#widgets, 1)
+    equal(#widgets, 2, "the ring and the lockout timers")
     equal(widgets[1], ring, "the display's own frame")
     equal(ring.dyre.store, state.suf.db.shield, "its store is DSU's shield settings")
     equal(ring.scale, 1.2)
@@ -1212,7 +1296,7 @@ test("the size sliders: crescents, then the number, then the icons", function()
     for _, initializer in ipairs(state.categories[PAGE].initializers) do
         if initializer.setting.variable:find("^DYRE_") then order[#order + 1] = initializer.setting.name end
     end
-    equal(table.concat(order, ", "), "Display size, Text size, Icon size", "no (%): the values show it")
+    equal(table.concat(order, ", "), "Display size, Text size, Icon size, Timer size", "no (%): the values show it")
     -- While another AddOn draws the ring, DSU's own greyed slider shows the % too.
     local elsewhere = fixture({class = "MAGE",
         shieldCopies = {{addon = "MageToolsForever", before = true, runs = true}}})
@@ -1818,7 +1902,7 @@ test("the kept display size slider has the gold default mark; an older Toolkit g
 end)
 test("a newer copy elsewhere takes over; DSU takes over from an older one", function()
     local newer = fixture({shieldCopies = {{addon = "MageToolsForever", before = true, runs = true,
-        version = 15}}})
+        version = 16}}})
     equal(newer.suf.ShieldDisplay.IsOwner(), false)
     local older = fixture({shieldCopies = {{addon = "WarlockToolsForever", runs = true, version = 2}}})
     equal(older.suf.ShieldDisplay.IsOwner(), true)
@@ -1886,7 +1970,8 @@ test("procs moved: no proc engine, rows, widget, or command in DSU", function()
         equal(variable:find("PROC", 1, true), nil, variable .. ": no proc setting")
     end
     for _, widget in ipairs(state.toolkit.Widgets("DyresShieldsUp")) do
-        equal(widget.dyre.widgetKey, "shield", "the shield display is DSU's one widget")
+        equal(widget.dyre.widgetKey == "shield" or widget.dyre.widgetKey == "lockouts", true,
+            "the shield display and the lockout timers are DSU's widgets")
     end
     if type(state.toolkit.KindOwner) == "function" then
         equal(state.toolkit.KindOwner("proc:missilebarrage"), nil, "no proc claim")
@@ -2043,7 +2128,8 @@ test("a host page shows every shield setting, named with the host's prefix", fun
         names[#names + 1] = initializer.setting.name
     end
     equal(table.concat(names, ", "),
-        "Shield display, Show the absorb amount, Sound when a shield ends, Sound, Show shield icons, Display size, "
+        "Shield display, Show the absorb amount, Sound when a shield ends, Sound, Show shield icons, "
+            .. "Weakened Soul and Forbearance, Also on your target, Group members, Display size, "
             .. "Text size, Icon size")
     equal(#page.buttons, 1, "Reset size")
     equal(page.buttons[1].buttonText, "Reset size")
@@ -2095,7 +2181,9 @@ test("a host page built before DSU's login has the same rows and writes the save
     equal(table.concat(names, ","), table.concat({HOST_PREFIX .. "DSU_SHIELD_ENABLED",
         HOST_PREFIX .. "DSU_SHIELD_NUMBER", HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND",
         HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND_CHOICE", HOST_PREFIX .. "DSU_SHIELD_ICONS",
-        HOST_PREFIX .. WIDGET_SCALE, HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_TEXTSCALE", HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_ICONSCALE"},
+        HOST_PREFIX .. "DSU_SHIELD_LOCKOUT", HOST_PREFIX .. "DSU_SHIELD_LOCKOUT_TARGET",
+        HOST_PREFIX .. "DSU_SHIELD_LOCKOUT_GROUP", HOST_PREFIX .. WIDGET_SCALE,
+        HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_TEXTSCALE", HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_ICONSCALE"},
         ","), "the toolkit's names, prefixed")
     local icons = state.settings[HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_ICONSCALE"]
     icons:SetValue(999)
@@ -2309,7 +2397,8 @@ test("a host's top page gets Shield display alone, and its Shield page the rest,
     equal(drawnRest, "rows")
     local rows = rowsByName(rest)
     equal(rows["Shield display"], nil, "not on the Shield page")
-    equal(#rest.initializers, 7, "the absorb amount, the sound switch and choice, the icons, three sizes")
+    equal(#rest.initializers, 10,
+        "the absorb amount, the sound switch and choice, the icons, the three lockout switches, three sizes")
     for _, initializer in ipairs(rest.initializers) do equal(changeable(initializer), true) end
     equal(changeable(rest.buttons[1]), true)
     -- Turned off on the top page: every row on the Shield page is greyed.
@@ -2328,6 +2417,8 @@ test("a host's top page gets Shield display alone, and its Shield page the rest,
                 expected = expected .. "," .. HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND"
             elseif name == "Icon size" then
                 expected = expected .. "," .. HOST_PREFIX .. "DSU_SHIELD_ICONS"
+            elseif name == "Also on your target" or name == "Group members" then
+                expected = expected .. "," .. HOST_PREFIX .. "DSU_SHIELD_LOCKOUT"
             end
             equal(watched(initializer), expected, initializer.setting.name)
         end
@@ -2372,6 +2463,458 @@ test("a host's Shield page drawn before DSU's login greys its own sliders too", 
     if type(state.toolkit.WatchSettings) == "function" then
         equal(watched(rest.buttons[1]), HOST_PREFIX .. "DSU_SHIELD_ENABLED", "Reset size watches the switch")
     end
+end)
+
+-- Weakened Soul and Forbearance timers (a player's request; Dyre, 2026-12-05) -
+-- Version 16: a widget of their own that DSU draws, with group rows.
+
+local function lockoutDebuff(list, name, spellID, seconds, now, left)
+    list[name] = {name = name, spellId = spellID, duration = seconds, expirationTime = now + (left or seconds)}
+end
+local function weakenedSoul(state, seconds, left)
+    lockoutDebuff(state.debuffs, "Weakened Soul", WEAKENED_SOUL, seconds, state.now, left)
+end
+local function party(state, names)
+    state.group = {}
+    for index, name in ipairs(names) do
+        local short, realm = name:match("^([^%-]+)%-?(.*)$")
+        state.group[index] = {unit = "party" .. index, name = short, realm = realm ~= "" and realm or nil, debuffs = {}}
+    end
+    state.emit("GROUP_ROSTER_UPDATE")
+end
+-- The labels of the rows shown, in order.
+local function rowLabels(box)
+    local labels = {}
+    for _, line in ipairs(box.rows) do
+        if line.shown then labels[#labels + 1] = line.label.text end
+    end
+    return table.concat(labels, ",")
+end
+
+test("Lockout timers: a widget of their own, apart from the ring, that never takes the mouse while locked", function()
+    local state = fixture({class = "PRIEST", db = {shield = {lockoutScale = 130,
+        lockoutPosition = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 300, y = 200}}}})
+    local box, ring = state.lockFrame(), state.ring()
+    equal(box ~= ring, true)
+    equal(box.parent, state.env.UIParent, "not inside the ring")
+    equal(box.dyre.widgetKey, "lockouts", "a Dyre's Toolkit widget")
+    equal(box.dyre.store, state.suf.db.shield, "stored with the shield settings")
+    equal(box.dyre.keys.position, "lockoutPosition", "its own place")
+    equal(box.dyre.keys.scale, "lockoutScale", "its own size")
+    equal(box.scale, 1.3, "the saved size")
+    equal(box.points[#box.points][4], 300, "the saved place")
+    equal(state.suf.lockoutWidget, box)
+    equal(box.mouse, false, "locked: no mouse")
+    equal(box.top.width, 44, "a large icon on the top line")
+    equal(#box.rows, 5, "five group rows")
+    for _, line in ipairs({box.top, box.rows[1]}) do
+        equal(line.mouse, false)
+        equal(line.cooldown.hideNumbers, false, "the client's countdown numbers")
+        equal(line.cooldown.mouse, false)
+    end
+    equal(box.shown, false, "nothing up, nothing shown")
+    -- No engine slots for lockouts any more, and no spot in the icon row.
+    equal(ring.lockouts, nil)
+    equal(ring.lockHolders, nil)
+    for _, slot in ipairs(ring.icons.slots) do
+        equal(slot.filter, "HELPFUL", "the icon row holds shields only")
+    end
+end)
+test("Weakened Soul timer: the big timer shows after the shield is gone and hides when the debuff goes", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    state.castOn(POWER_WORD_SHIELD, nil)
+    state.buffs["Power Word: Shield"] = {name = "Power Word: Shield", expirationTime = state.now + 30}
+    weakenedSoul(state, 15)
+    state.emit("UNIT_AURA", "player")
+    equal(box.shown, true)
+    equal(box.top.shown, true)
+    equal(box.top.label.text, "You")
+    equal(box.top.icon.texture, 2000 + WEAKENED_SOUL, "Weakened Soul's icon")
+    equal(box.top.cooldown.started, state.now, "the sweep from the debuff's start")
+    equal(box.top.cooldown.length, 15)
+    equal(rowLabels(box), "", "no one else")
+    -- The shield breaks; Weakened Soul still has 10 s.
+    state.now = state.now + 5
+    state.buffs["Power Word: Shield"] = nil
+    state.emit("UNIT_AURA", "player")
+    equal(box.shown, true, "the timer stays with the shield gone")
+    equal(state.ring().shown, false, "the ring goes with the shield")
+    state.debuffs["Weakened Soul"] = nil
+    state.emit("UNIT_AURA", "player")
+    equal(box.shown, false, "the debuff went")
+    -- Its end passes with no aura event: the timer set at the read hides it.
+    local timed = fixture({class = "PRIEST"})
+    weakenedSoul(timed, 8)
+    timed.emit("UNIT_AURA", "player")
+    equal(timed.lockFrame().shown, true)
+    timed.now = timed.now + 9
+    timed.runTimers()
+    equal(timed.lockFrame().shown, false, "hidden at the debuff's end")
+end)
+test("In combat a cast starts a timer on the person it went to, from SENT's name and SUCCEEDED's cast GUID", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    party(state, {"Bryn", "Kael-Otherrealm"})
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    -- Power Word: Shield on Bryn: Bryn's row, 15 s from now.
+    state.castOn(POWER_WORD_SHIELD, "Bryn")
+    equal(box.shown, true)
+    equal(box.top.shown, false, "you have none")
+    equal(rowLabels(box), "Bryn")
+    equal(box.rows[1].cooldown.started, state.now)
+    equal(box.rows[1].cooldown.length, 15)
+    equal(box.rows[1].points[1][5], 0, "the rows move up with no top line")
+    -- On yourself, with no target name: the top line.
+    state.now = state.now + 2
+    state.castOn(POWER_WORD_SHIELD, nil)
+    equal(box.top.label.text, "You")
+    equal(box.rows[1].points[1][5], -48, "under the top line")
+    -- Another realm's name and a short one both find the member.
+    state.castOn(POWER_WORD_SHIELD, "Kael-Otherrealm")
+    equal(rowLabels(box), "Bryn,Kael", "shortest first")
+    -- A cast that failed (SENT, no SUCCEEDED) starts nothing; nor does a
+    -- SENT for another unit, or a secret target.
+    state.emit("UNIT_SPELLCAST_SENT", "player", "Lorin", "Cast-failed", POWER_WORD_SHIELD)
+    state.emit("UNIT_SPELLCAST_SENT", "targettarget", "Mira", "Cast-tt", POWER_WORD_SHIELD)
+    state.emit("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-tt", POWER_WORD_SHIELD)
+    equal(rowLabels(box), "Bryn,Kael", "no Lorin, no Mira")
+    local hidden = secret()
+    state.secrets[hidden] = true
+    state.emit("UNIT_SPELLCAST_SENT", "player", hidden, "Cast-secret", POWER_WORD_SHIELD)
+    state.emit("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-secret", POWER_WORD_SHIELD)
+    equal(rowLabels(box), "Bryn,Kael", "a secret name starts nothing")
+    -- A secret cast GUID: the spell's last SENT gives the target.
+    local guid = secret()
+    state.secrets[guid] = true
+    state.emit("UNIT_SPELLCAST_SENT", "player", "Nell", guid, POWER_WORD_SHIELD)
+    state.emit("UNIT_SPELLCAST_SUCCEEDED", "player", guid, POWER_WORD_SHIELD)
+    equal(rowLabels(box), "Bryn,Kael,Nell", "a stranger keeps the name the client gave")
+    -- A spell that puts no lockout on starts nothing.
+    state.castOn(SMITE, "Bryn")
+    equal(rowLabels(box), "Bryn,Kael,Nell")
+    -- Each row goes at its end.
+    state.now = state.now + 14
+    state.runTimers()
+    equal(rowLabels(box), "Kael,Nell", "Bryn's 15 s are over")
+    state.now = state.now + 10
+    state.runTimers()
+    equal(box.shown, false, "all over")
+end)
+test("Out of combat the debuffs put each timer right: their real end, and none for one that went", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    party(state, {"Bryn", "Kael"})
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(POWER_WORD_SHIELD, "Bryn")
+    state.castOn(POWER_WORD_SHIELD, "Kael")
+    equal(rowLabels(box), "Bryn,Kael")
+    -- After combat Bryn's debuff has 3 s left (another Priest's, cast first);
+    -- Kael's went (dispelled); Samara has one from another Priest.
+    state.now = state.now + 4
+    lockoutDebuff(state.member("party1").debuffs, "Weakened Soul", WEAKENED_SOUL, 15, state.now - 12)
+    weakenedSoul(state, 15, 11)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(rowLabels(box), "Bryn", "Kael's went")
+    equal(box.rows[1].cooldown.started, state.now - 12, "Bryn's real start")
+    equal(box.top.label.text, "You", "yours, read")
+    -- A group member's debuff change, read out of combat.
+    lockoutDebuff(state.member("party2").debuffs, "Weakened Soul", WEAKENED_SOUL, 15, state.now)
+    state.emit("UNIT_AURA", "party2")
+    equal(rowLabels(box), "Bryn,Kael")
+    -- A cast right after a read keeps the read end.
+    local started = box.rows[2].cooldown.started
+    state.now = state.now + 0.5
+    state.castOn(POWER_WORD_SHIELD, "Kael")
+    equal(box.rows[2].cooldown.started, started, "the debuff's own start stays")
+    -- In combat no debuff is read (the mock errors if one is).
+    state.combat = true
+    state.emit("UNIT_AURA", "party1")
+    equal(rowLabels(box), "Bryn,Kael", "rows keep counting down")
+end)
+test("Group rows: up to five, shortest first, and never the person on the top line", function()
+    local state = fixture({class = "PALADIN"})
+    local box = state.lockFrame()
+    local names = {"Ash", "Bryn", "Cole", "Dara", "Eli", "Finn", "Gus"}
+    state.group = {}
+    for index, name in ipairs(names) do
+        state.group[index] = {unit = "raid" .. index, name = name, debuffs = {}}
+        lockoutDebuff(state.group[index].debuffs, "Forbearance", FORBEARANCE, 60, state.now, 60 - index * 5)
+    end
+    state.raid = true
+    lockoutDebuff(state.debuffs, "Forbearance", FORBEARANCE, 60, state.now, 50)
+    state.emit("GROUP_ROSTER_UPDATE")
+    equal(box.top.label.text, "You")
+    equal(rowLabels(box), "Gus,Finn,Eli,Dara,Cole", "the five that end soonest")
+    -- Group members off: the top line alone.
+    state.settings.DSU_SHIELD_LOCKOUT_GROUP:SetValue(false)
+    equal(state.suf.db.shield.lockoutGroup, false)
+    equal(rowLabels(box), "")
+    equal(box.shown, true)
+end)
+test("Target: a friendly target with a lockout takes the top line; a hostile one never shows", function()
+    local state = fixture({class = "PALADIN"})
+    local box = state.lockFrame()
+    lockoutDebuff(state.debuffs, "Forbearance", FORBEARANCE, 60, state.now)
+    state.emit("UNIT_AURA", "player")
+    state.target = {friendly = true, name = "Bryn"}
+    lockoutDebuff(state.targetDebuffs, "Forbearance", FORBEARANCE, 60, state.now, 30)
+    state.emit("PLAYER_TARGET_CHANGED")
+    equal(box.top.label.text, "Bryn", "your friendly target's")
+    equal(rowLabels(box), "You", "yours moves to a row")
+    -- Its own switch: off puts you back on top.
+    state.settings.DSU_SHIELD_LOCKOUT_TARGET:SetValue(false)
+    equal(box.top.label.text, "You")
+    equal(rowLabels(box), "Bryn")
+    state.settings.DSU_SHIELD_LOCKOUT_TARGET:SetValue(true)
+    -- A target with none: you on top.
+    state.target = {friendly = true, name = "Cole"}
+    state.targetDebuffs = {}
+    state.emit("PLAYER_TARGET_CHANGED")
+    equal(box.top.label.text, "You")
+    -- Targeting yourself: you, once.
+    state.target = {friendly = true, name = "Samara"}
+    state.emit("PLAYER_TARGET_CHANGED")
+    equal(box.top.label.text, "You")
+    equal(rowLabels(box), "Bryn")
+    -- An enemy Paladin's Forbearance is never read or shown.
+    local enemy = fixture({class = "PALADIN"})
+    enemy.target = {friendly = false, name = "Grim"}
+    lockoutDebuff(enemy.targetDebuffs, "Forbearance", FORBEARANCE, 60, enemy.now)
+    enemy.emit("PLAYER_TARGET_CHANGED")
+    equal(enemy.lockFrame().shown, false)
+end)
+test("Forbearance timer: a Paladin's bubbles start it on you, Blessing of Protection on a friend", function()
+    local state = fixture({class = "PALADIN"})
+    local box = state.lockFrame()
+    party(state, {"Bryn"})
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(DIVINE_SHIELD, nil)
+    equal(box.top.label.text, "You")
+    equal(box.top.icon.texture, 2000 + FORBEARANCE)
+    equal(box.top.cooldown.length, 60, "a minute")
+    state.castOn(1022, "Bryn")
+    equal(rowLabels(box), "Bryn")
+    state.now = state.now + 61
+    state.runTimers()
+    equal(box.shown, false, "gone at its end")
+    -- A Priest gets no Forbearance timer, even with Forbearance on.
+    local priest = fixture({class = "PRIEST"})
+    lockoutDebuff(priest.debuffs, "Forbearance", FORBEARANCE, 60, priest.now)
+    priest.emit("UNIT_AURA", "player")
+    equal(priest.lockFrame().shown, false, "not the Priest's lockout")
+end)
+test("A cast's timer uses the length read from your own debuff (talents), else the base", function()
+    -- Sacred Duty 2/2: Forbearance lasts 50 s for every source.
+    local state = fixture({class = "PALADIN", known = {[DIVINE_SHIELD] = true, [498] = true,
+        [TEMPLARS_BULWARK] = true}})
+    local box = state.lockFrame()
+    party(state, {"Bryn"})
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(498, nil)
+    equal(box.top.cooldown.length, 60, "Divine Protection before any read: the base minute")
+    -- Out of combat Forbearance reads 50 s (another Paladin's on Bryn teaches nothing).
+    state.now = state.now + 70
+    state.runTimers()
+    lockoutDebuff(state.debuffs, "Forbearance", FORBEARANCE, 50, state.now)
+    state.member("party1").debuffs.Forbearance = {name = "Forbearance", spellId = FORBEARANCE, duration = 60,
+        expirationTime = state.now + 60, sourceUnit = "party2"}
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(box.top.cooldown.length, 50, "read")
+    state.now = state.now + 51
+    state.debuffs, state.member("party1").debuffs = {}, {}
+    state.runTimers()
+    state.emit("UNIT_AURA", "player")
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(TEMPLARS_BULWARK, nil)
+    equal(box.top.cooldown.length, 50, "Templar's Bulwark after the read: 50 s")
+    state.castOn(1022, "Bryn")
+    equal(box.rows[1].cooldown.length, 50, "Blessing of Protection on Bryn: 50 s too")
+end)
+test("Templar's Bulwark: a Paladin's absorb shield, in steel, and its cast starts the Forbearance timer", function()
+    local state = fixture({class = "PALADIN", known = {[TEMPLARS_BULWARK] = true}})
+    local ring, box = state.ring(), state.lockFrame()
+    equal(ring.iconButtons.templarsbulwark ~= nil, true, "its spot in a Paladin's icon row")
+    equal(ring.iconButtons.templarsbulwark.points[1][4], ring.iconButtons.divineprotection.points[1][4] + 21,
+        "the spot after the bubbles")
+    local bulwark
+    for _, slot in ipairs(ring.icons.slots) do
+        if slot.key == "templarsbulwark" then bulwark = slot end
+    end
+    equal(bulwark.ids[TEMPLARS_BULWARK], true)
+    -- Cast in combat (only for yourself, so no target name).
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(TEMPLARS_BULWARK, nil)
+    equal(ring.shown, true)
+    equal(ring.bar.barColor[1], 0.72)
+    equal(ring.bar.barColor[3], 0.92)
+    equal(ring.timeBar.shown, false, "an absorb, not a timed bubble")
+    equal(box.top.label.text, "You", "Forbearance from the cast")
+    equal(box.top.cooldown.length, 60)
+    -- Out of combat the buff ends; Forbearance stays.
+    state.now = state.now + 9
+    lockoutDebuff(state.debuffs, "Forbearance", FORBEARANCE, 60, state.now - 9)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(ring.shown, false, "the shield is gone")
+    equal(box.shown, true, "Forbearance's minute")
+    -- Without Forbearance on, the shield alone shows and hides.
+    local plain = fixture({class = "PALADIN", known = {[TEMPLARS_BULWARK] = true}})
+    plain.buffs["Templar's Bulwark"] = {name = "Templar's Bulwark", expirationTime = plain.now + 8}
+    plain.emit("UNIT_AURA", "player")
+    equal(plain.ring().shown, true, "its buff, read by name")
+    plain.now = plain.now + 9
+    plain.buffs["Templar's Bulwark"] = nil
+    plain.emit("UNIT_AURA", "player")
+    equal(plain.ring().shown, false)
+end)
+test("Lockout timers: only for a character who knows a spell that puts one on", function()
+    local warrior = fixture({class = "WARRIOR"})
+    weakenedSoul(warrior, 15)
+    warrior.emit("UNIT_AURA", "player")
+    warrior.emit("UNIT_SPELLCAST_SENT", "player", nil, "Cast-1", POWER_WORD_SHIELD)
+    warrior.emit("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", POWER_WORD_SHIELD)
+    equal(warrior.lockFrame().shown, false, "not a Priest or Paladin")
+    warrior.slash("unlock")
+    equal(warrior.lockFrame().shown, false, "no sample either")
+    local rows = rowsByName(warrior.categories[PAGE])
+    for _, name in ipairs({"Weakened Soul and Forbearance", "Also on your target", "Group members", "Timer size"}) do
+        equal(changeable(rows[name]), false, name .. ": greyed, not hidden")
+    end
+    local young = fixture({class = "PRIEST", known = {}})
+    weakenedSoul(young, 15)
+    young.emit("UNIT_AURA", "player")
+    equal(young.lockFrame().shown, false, "Power Word: Shield not learned yet")
+    young.known[592] = true
+    young.emit("SPELLS_CHANGED")
+    equal(young.lockFrame().shown, true, "on at once, with the debuff read")
+    equal(changeable(rowsByName(young.categories[PAGE])["Weakened Soul and Forbearance"]), true)
+end)
+test("Lockout timers: on by default, and each switch does its part, in combat too", function()
+    equal(fixture().suf.db.shield.lockout, true, "on by default")
+    equal(fixture().suf.db.shield.lockoutTarget, true)
+    equal(fixture().suf.db.shield.lockoutGroup, true)
+    local repaired = fixture({db = {shield = {lockout = "no", lockoutGroup = 0, lockoutScale = 999,
+        lockoutPosition = {point = 3}}}}).suf.db.shield
+    equal(repaired.lockout, true, "repaired on load")
+    equal(repaired.lockoutGroup, true)
+    equal(repaired.lockoutScale, 150)
+    equal(repaired.lockoutPosition, nil)
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    weakenedSoul(state, 15)
+    state.emit("UNIT_AURA", "player")
+    equal(box.shown, true)
+    state.settings.DSU_SHIELD_LOCKOUT:SetValue(false)
+    equal(state.suf.db.shield.lockout, false)
+    equal(box.shown, false)
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(POWER_WORD_SHIELD, nil)
+    equal(box.shown, false, "off in combat too")
+    state.settings.DSU_SHIELD_LOCKOUT:SetValue(true)
+    equal(box.shown, true)
+    -- "Shield display" off turns them off too.
+    state.settings.DSU_SHIELD_ENABLED:SetValue(false)
+    equal(box.shown, false)
+    state.settings.DSU_SHIELD_ENABLED:SetValue(true)
+    -- The two under it grey while it is off.
+    local rows = rowsByName(state.categories[PAGE])
+    for _, name in ipairs({"Also on your target", "Group members", "Timer size"}) do
+        equal(changeable(rows[name]), true, name)
+    end
+    state.settings.DSU_SHIELD_LOCKOUT:SetValue(false)
+    for _, name in ipairs({"Also on your target", "Group members", "Timer size"}) do
+        equal(changeable(rows[name]), false, name .. " greyed while the timers are off")
+    end
+    equal(rows["Group members"].parentInitializer, rows["Weakened Soul and Forbearance"])
+end)
+test("Lockout timers: unlocked, a sample shows to place them; Timer size and /dsu reset", function()
+    local state = fixture({class = "PALADIN"})
+    local box = state.lockFrame()
+    state.slash("unlock")
+    equal(box.shown, true, "the sample, with no lockout up")
+    equal(box.sample.shown, true)
+    equal(box.mouse, true, "unlocked: dragged by the toolkit")
+    equal(box.sampleIcons[1].texture, 2000 + FORBEARANCE, "the Paladin's lockout")
+    state.slash("lock")
+    equal(box.shown, false)
+    equal(box.sample.shown, false)
+    equal(box.mouse, false)
+    -- Timer size: the toolkit's slider for this widget, on DSU's page.
+    local rows = rowsByName(state.categories[PAGE])
+    rows["Timer size"].setting:SetValue(120)
+    equal(state.suf.db.shield.lockoutScale, 120)
+    equal(box.scale, 1.2)
+    equal(state.suf.db.shield.scale, 100, "the ring keeps its size")
+    -- /dsu reset puts the timers back too.
+    state.suf.db.shield.lockoutPosition = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 1, y = 2}
+    state.slash("reset")
+    equal(state.suf.db.shield.lockoutPosition, nil)
+    equal(box.points[#box.points][4], -200, "the default place, left of your character")
+end)
+test("Lockout timers draw with no OnUpdate and no ticker: one timer at each end", function()
+    local state = fixture({class = "PRIEST"})
+    party(state, {"Bryn"})
+    local timersBefore = #state.timers
+    state.castOn(POWER_WORD_SHIELD, "Bryn")
+    equal(#state.timers - timersBefore >= 1, true, "a timer for the row's end")
+    for _, frame in ipairs(state.frames) do
+        equal(frame.scripts.OnUpdate, nil, "no OnUpdate")
+    end
+    local source = assert(io.open("Shield.lua")):read("*a")
+    equal(source:find("NewTicker", 1, true), nil, "no ticker")
+    equal(source:find("OnUpdate\"", 1, true), nil, "no OnUpdate script")
+    local _, afters = source:gsub("C_Timer%.After%(", "")
+    equal(afters, 2, "ScheduleRefresh and the debug probe only")
+end)
+test("/dsu debug_shield reports the lockout timers with no secret value", function()
+    local state = fixture({class = "PALADIN"})
+    party(state, {"Bryn"})
+    lockoutDebuff(state.debuffs, "Forbearance", FORBEARANCE, 60, state.now)
+    state.emit("UNIT_AURA", "player")
+    state.castOn(1022, "Bryn")
+    state.clear()
+    state.slash("debug_shield")
+    local text = table.concat(state.messages, "|")
+    contains(text, "lockout known=forbearance lengths=weakenedsoul:15(base),forbearance:60(read) "
+        .. "switches=lockout:true target:true group:true pending=0")
+    contains(text, "lockout frame shown=true visible=")
+    contains(text, "adopted=true")
+    contains(text, "top=You rows=1")
+    contains(text, "lockout timer Samara forbearance left=60.0s of 60s")
+    contains(text, "lockout timer Bryn forbearance left=60.0s of 60s")
+    equal(text:find("failed", 1, true), nil, "every step ran")
+end)
+test("Lockout timers on Classic: debuffs read in combat too, with no OnUpdate", function()
+    local state = fixture({class = "PRIEST", classic = true})
+    local box = state.lockFrame()
+    state.harmful = {{spellId = WEAKENED_SOUL, name = "Weakened Soul", icon = 3000 + WEAKENED_SOUL,
+        duration = 15, expirationTime = state.now + 15}}
+    state.combat = true
+    state.emit("UNIT_AURA", "player")
+    equal(box.top.shown, true, "read in combat on Classic")
+    state.target = {friendly = true, name = "Bryn"}
+    state.targetHarmful = {{spellId = WEAKENED_SOUL, name = "Weakened Soul", icon = 3000 + WEAKENED_SOUL,
+        duration = 15, expirationTime = state.now + 9}}
+    state.emit("PLAYER_TARGET_CHANGED")
+    equal(box.top.label.text, "Bryn")
+    equal(rowLabels(box), "You")
+    for _, frame in ipairs(state.frames) do
+        equal(frame.scripts and frame.scripts.OnUpdate, nil, "no OnUpdate")
+    end
+    state.harmful, state.targetHarmful = {}, {}
+    state.emit("UNIT_AURA", "player")
+    state.emit("UNIT_AURA", "target")
+    equal(box.shown, false)
 end)
 
 local failed = 0

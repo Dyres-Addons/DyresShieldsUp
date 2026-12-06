@@ -17,7 +17,7 @@ shield is used up.
 - Any absorb on you counts: a Priest's **Power Word: Shield** (white), a
   Mage's **Ice Barrier** (blue), **Fire Ward** (orange), and **Frost Ward**
   (pale blue), a Warlock's **Shadow Ward** and Voidwalker **Sacrifice**
-  (purples), and any other absorb (a trinket, a potion, or one Forever adds)
+  (purples), a Paladin's **Templar's Bulwark** (steel), and any other absorb (a trinket, a potion, or one Forever adds)
   in a neutral gold.
 - With several shields up, the crescent shows their combined total, refilled
   as each one lands, and a row of icons under the number shows which are up,
@@ -26,8 +26,8 @@ shield is used up.
 - The icon row holds your own class's shields first, then the ones anyone can
   put on you: Power Word: Shield and Blessing of Protection. A Priest sees
   those two; a Mage sees Ice Barrier, Mana Shield, Fire Ward, Frost Ward,
-  and Ice Block first; a Warlock Shadow Ward and Sacrifice; a Paladin Divine Shield and
-  Divine Protection.
+  and Ice Block first; a Warlock Shadow Ward and Sacrifice; a Paladin Divine Shield,
+  Divine Protection, and Templar's Bulwark.
 - Shields with no absorb amount drain with their time left instead: a Mage's
   **Mana Shield** in a thinner purple crescent nested inside, and bubbles
   in a crescent innermost of all: a Mage's **Ice Block** in pale ice, and the
@@ -46,6 +46,20 @@ shield is used up.
   of your health, whichever is larger) never show, so its small shield on
   every melee hit doesn't flash the display. Any other time every shield
   shows until its last point.
+- **Weakened Soul and Forbearance timers**: a Priest who knows Power Word:
+  Shield sees Weakened Soul, and a Paladin who knows Divine Shield, Divine
+  Protection, Blessing of Protection, or Templar's Bulwark sees Forbearance.
+  They have their own frame, which you can move and size like the display
+  (unlock, then drag it; **Timer size** sets its size). A large icon counts
+  down the seconds until you can cast that spell on yourself again, and
+  stays after the shield breaks. When your friendly target has one, the
+  large icon shows theirs instead. Under it, up to five rows list everyone
+  else in your group who has one, soonest first. The frame shows only while
+  a timer runs. In combat the game hides debuffs from AddOns, so a timer
+  starts from your own cast (a friend's from your Power Word: Shield or
+  Blessing of Protection on them) and other players' casts show after
+  combat. "Also on your target" and "Group members" each have a switch,
+  on at first. The countdown is the game's own cooldown numbers.
 - Locked (the default), it never blocks clicks on the world. Unlocked, it
   shows a full sample of every part, outlined, to drag; `/dsu reset` puts it
   back.
@@ -108,7 +122,7 @@ commands point you to that AddOn's settings.
 |---|---|
 | `/dsu`, `/dsu options` | Opens the settings |
 | `/dsu unlock`, `/dsu lock` | Unlocks every Dyre's AddOn's frames to drag them, and locks them again |
-| `/dsu reset` | Moves the display back to its default place |
+| `/dsu reset` | Moves the display and the lockout timers back to their default places |
 | `/dsu debug_shield` | Diagnostics: the absorb APIs, which AddOn draws the ring, each shield, and the icon row |
 
 `/shieldsup` works the same, in case another AddOn uses `/dsu`.
@@ -138,8 +152,8 @@ Shield, Fire Ward, and Power Word: Shield (a Priest's shield on a Mage showed
 correctly).
 
 **Not yet verified in client:** a Priest casting Power Word: Shield on
-themself, Warlock shields (Shadow Ward, Sacrifice), the break sound, and the
-ring dropping at zero absorb in combat. [TESTING.md](TESTING.md) has the
+themself, Warlock shields (Shadow Ward, Sacrifice), the break sound, the
+ring dropping at zero absorb in combat, and the Weakened Soul and Forbearance timers. [TESTING.md](TESTING.md) has the
 checklist.
 
 WowUp users (2.24.0 or later): install from the repository URL; GitHub releases

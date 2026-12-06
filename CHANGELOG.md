@@ -4,6 +4,15 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.9.0
+### Features
+
+- **Weakened Soul timer** for Priests: after you cast Power Word: Shield, a big Weakened Soul icon counts down until you can shield yourself again. It stays up after the shield breaks, which is when you want to know. Thanks to InevitableHawk on CurseForge.
+- **Forbearance timer** for Paladins: after Divine Shield, Divine Protection, Blessing of Protection, or Templar's Bulwark, the same big countdown shows how long until you can use them on yourself again.
+- The timers have their own frame. Unlock your frames to drag it where you want it, and set its size with **Timer size**. It only shows while a timer runs.
+- **Your target and your group**: target a friendly player and the big timer shows theirs, no matter who put it on them. Under it, up to five rows list everyone else in your group who has one, soonest first. In combat the game hides debuffs from AddOns, so a timer starts from your own casts, and other players' casts show up once combat ends. "Also on your target" and "Group members" each have their own switch.
+- **Templar's Bulwark** shows on the shield display: a steel crescent that drains as your Bulwark shield absorbs damage, with its icon in the row.
+
 ## 1.8.2
 ### Fixes
 

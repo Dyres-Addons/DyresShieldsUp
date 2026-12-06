@@ -29,6 +29,7 @@ local SIZE_TOOLTIPS = {
     iconScale = "How big the icons under the number are.",
 }
 local RESET_TOOLTIP = "Puts the crescents, the number, and the icons back to their normal size."
+local LOCKOUT_SIZE_LABEL = "Timer size"
 -- The toolkit's names for the ring widget's size settings (Widgets.lua
 -- VariableName: DYRE_<ADDON>_<KEY>_<NAME>, upper case).
 local WIDGET_VARIABLE = "DYRE_DYRESSHIELDSUP_SHIELD_"
@@ -123,6 +124,7 @@ end
 local UNDER_DISPLAY = {"enabled"}
 local UNDER_SOUND = {"enabled", "breakSound"}
 local UNDER_ICONS = {"enabled", "icons"}
+local UNDER_LOCKOUT = {"enabled", "lockout"}
 
 -- The gold default mark, as on the toolkit's own sliders (2.2.0).
 local function AddDefaultTick(slider, display)
@@ -284,6 +286,32 @@ local function BuildShieldSection(page, layout, ctx)
     -- request; Dyre, 2026-11-28: "I agree with this one").
     GreyUnlessOwner(Flag(page, V("DSU_SHIELD_ICONS"), "Show shield icons", "icons", true,
         "Shows the icon of each shield under the crescent." .. note), display, UNDER_DISPLAY, watchDisplay)
+    -- The Weakened Soul and Forbearance timers (a player's request; Dyre,
+    -- 2026-12-05): their own frame, with a switch for it, and under it one
+    -- for your target on the top line and one for the group rows. Greyed,
+    -- not hidden, until you know a spell that puts one on (family rule), so
+    -- no class decides whether the rows are there.
+    local lockoutRow = GreyUnlessOwner(Flag(page, V("DSU_SHIELD_LOCKOUT"), "Weakened Soul and Forbearance",
+        "lockout", true, "Shows a timer for how long until you can cast Power Word: Shield (Priest) or "
+            .. "your bubbles (Paladin) on yourself again." .. note), display, UNDER_DISPLAY, watchDisplay)
+    local underLockout = {V("DSU_SHIELD_ENABLED"), V("DSU_SHIELD_LOCKOUT")}
+    local targetRow = GreyUnlessOwner(Flag(page, V("DSU_SHIELD_LOCKOUT_TARGET"), "Also on your target",
+        "lockoutTarget", true, "When your friendly target has one, the big timer shows theirs instead of "
+            .. "yours." .. note), display, UNDER_LOCKOUT, underLockout)
+    local groupRow = GreyUnlessOwner(Flag(page, V("DSU_SHIELD_LOCKOUT_GROUP"), "Group members",
+        "lockoutGroup", true, "Lists everyone else who has one under the big timer, soonest first."
+            .. note), display, UNDER_LOCKOUT, underLockout)
+    for _, row in ipairs({lockoutRow, targetRow, groupRow}) do
+        if type(row) == "table" and type(row.AddModifyPredicate) == "function"
+                and type(display.KnowsLockout) == "function" then
+            row:AddModifyPredicate(function() return display.KnowsLockout() end)
+        end
+    end
+    for _, row in ipairs({targetRow, groupRow}) do
+        if type(row.SetParentInitializer) == "function" then
+            row:SetParentInitializer(lockoutRow, function() return DSU.db.shield.lockout end)
+        end
+    end
     local toolkit = DSU.toolkit or DSU.Toolkit()
     local renames = toolkit and type(toolkit.SETTINGS_SECTIONS_VERSION) == "number"
         and toolkit.SETTINGS_SECTIONS_VERSION >= 2
@@ -321,6 +349,21 @@ local function BuildShieldSection(page, layout, ctx)
             SliderOptions(display.SCALE_MIN, display.SCALE_MAX, display.SCALE_STEP),
             SIZE_TOOLTIPS.scale .. note), display, UNDER_DISPLAY, watchDisplay)
         AddDefaultTick(slider, display)
+    end
+    -- The lockout timers' size, on DSU's own page only: only a Priest or a
+    -- Paladin has them, and the host pages are Mage Tools Forever's and
+    -- Warlock Tools Forever's.
+    if ctx.own and DSU.lockoutWidget and toolkit then
+        toolkit.AddWidgetSettings(page, layout, DSU.lockoutWidget, {
+            labels = {scale = LOCKOUT_SIZE_LABEL},
+            tooltips = {scale = "How big the Weakened Soul and Forbearance timers are."},
+            resetTooltip = "Puts the timers back to their normal size.",
+            modify = function()
+                return Allowed(display, UNDER_LOCKOUT) and type(display.KnowsLockout) == "function"
+                    and display.KnowsLockout()
+            end,
+            watch = {V("DSU_SHIELD_ENABLED"), V("DSU_SHIELD_LOCKOUT")},
+        })
     end
     return true
 end

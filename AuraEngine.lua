@@ -2,7 +2,8 @@ local _, DSU = ...
 
 -- Copied from Warlock Tools Forever's AuraEngine.lua (its uncommitted 1.3.2 work, sha256
 -- 49853236f2ff...), with only its namespace renamed; to move into Dyre's Toolkit
--- once a third AddOn uses it.
+-- once a third AddOn uses it. DSU's one change: a slot with no bar or time text
+-- (an icon with a cooldown) never starts the OnUpdate ticker.
 -- DSU uses it for the shield display's icon row and timed inner crescents.
 --
 -- Aura slots for the DoT tracker, the nameplate dots, and the Control bar.
@@ -140,7 +141,9 @@ local function ShowSlot(slot, aura)
         end
     end
     button:Show()
-    if duration > 0 and expires > 0 then
+    -- Only a bar or a time text redraws; a cooldown alone draws itself, so
+    -- an icon with no bar never starts the ticker (DSU's change to the copy).
+    if duration > 0 and expires > 0 and (display.bar or display.text) then
         button.duration, button.expires = duration, expires
         Redraw(button, GetTime())
         SetTicking(button, true)

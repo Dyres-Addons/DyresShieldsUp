@@ -65,7 +65,7 @@ local addonName, ns = ...
 -- other copy says which AddOn shows it. Version 1 copies elect among every
 -- registered copy, so a version 1 copy stands down for any newer one.
 
-local VERSION = 14
+local VERSION = 16
 local REGISTRY_NAME = "ShieldForeverRegistry"
 
 local ARC_TEXTURE = "Interface\\AddOns\\" .. addonName .. "\\Textures\\ShieldArc"
@@ -162,6 +162,52 @@ local ICON_SIZE = 18
 local ICON_GAP = 3
 local ICON_Y = -16
 local AURA_FILTER = "HELPFUL"
+-- Lockout debuffs: while one is on a unit, the spell that put it there
+-- cannot go on that unit again. A player's request for Weakened Soul (Dyre,
+-- 2026-12-05: in DSU, beside the shield), then "Add both now": Forbearance,
+-- and the timer on your target. Weakened Soul (Power Word: Shield) 6788,
+-- 15 s; Forbearance (Divine Shield, Divine Protection, Blessing of
+-- Protection, Templar's Bulwark) 25771, 1 min; both debuffs, on Wowhead
+-- Forever as in Classic.
+-- Each is found by name (`spell` gives the name and the icon). `casts` names
+-- the SHIELDS entries whose ranks make the lockout yours: a character who
+-- knows one gets its timers (no class gate), and a cast of one starts a timer
+-- on the person it went to. `seconds` is the base length; talents change it
+-- (Sacred Duty 2/2 takes 10 s off Forbearance, Dyre's tooltip, 2026-12-05),
+-- so a cast's timer uses the length last read from a debuff of yours.
+local LOCKOUTS = {
+    {key = "weakenedsoul", spell = 6788, seconds = 15, casts = {"powerwordshield"}},
+    {key = "forbearance", spell = 25771, seconds = 60,
+        casts = {"divineshield", "divineprotection", "blessingofprotection", "templarsbulwark"}},
+}
+local LOCKOUT_FILTER = "HARMFUL"
+-- Version 16 (Dyre, 2026-12-05): the timers are a frame of their own that DSU
+-- draws, a widget the host can move and size, not engine slots in the icon
+-- row. In client the engine slot never drew (slot made, ID matched, debuff
+-- up 36 s, nothing shown), and an icon that small was too small to see. The
+-- top line: a large icon with a sweep and the seconds, for your friendly
+-- target when it has a lockout, else for you. Under it, up to LOCKOUT_ROWS
+-- rows, one per other person with a lockout of yours, shortest first.
+local LOCKOUT_ICON = 44
+local LOCKOUT_ROW_ICON = 20
+local LOCKOUT_ROWS = 5
+local LOCKOUT_GAP = 4
+local LOCKOUT_WIDTH = 170
+local LOCKOUT_HEIGHT = LOCKOUT_ICON + LOCKOUT_ROWS * (LOCKOUT_ROW_ICON + LOCKOUT_GAP)
+-- Left of your character, across from the ring.
+local LOCKOUT_PLACE = {point = "CENTER", relativePoint = "CENTER", x = -200, y = -20}
+local LOCKOUT_SELF = "You"
+local LOCKOUT_BIG_FONT = "GameFontNormalHuge"
+local LOCKOUT_LABEL_FONT = "GameFontHighlight"
+local LOCKOUT_ROW_FONT = "GameFontHighlightSmall"
+-- The unlocked sample: a still countdown on the top line and on two rows.
+local LOCKOUT_SAMPLE_TEXT = "15"
+local LOCKOUT_SAMPLE_ROWS = {{name = "Party member", text = "9"}, {name = "Raid member", text = "4"}}
+-- A cast's end this close to one read from the debuff is that same debuff.
+local CAST_SLACK = 1
+-- Casts sent and not yet done; more than this and the list starts again.
+local MAX_PENDING = 8
+local MAX_PARTY, MAX_RAID = 4, 40
 local CONTAINER_TEMPLATE = "CustomAuraContainerTemplate"
 
 -- timed marks a shield with no absorb amount (Mana Shield: no points on its
@@ -200,6 +246,13 @@ local SHIELDS = {
         color = {1, 0.85, 0.3}, seconds = 12, ranks = {642, 1020}},
     {key = "divineprotection", class = "PALADIN", timed = true, innermost = true, spell = 498,
         color = {1, 0.85, 0.3}, seconds = 8, ranks = {498, 5573}},
+    -- Templar's Bulwark (Forever 1.60.1, a Protection talent, 1311015; Wowhead
+    -- Forever): an absorb of your maximum health for 8 s, in steel, apart
+    -- from the bubbles' gold. One rank. The ring reads the absorb total and
+    -- finds the buff by name; the icon row matches 1311015 only (check it with
+    -- /dsu debug_shield).
+    {key = "templarsbulwark", class = "PALADIN", spell = 1311015, color = {0.72, 0.78, 0.92}, seconds = 8,
+        ranks = {1311015}},
     {key = "blessingofprotection", timed = true, innermost = true, spell = 1022,
         color = {1, 0.85, 0.3}, seconds = 10, ranks = {1022, 5599, 10278}},
 }
@@ -218,9 +271,20 @@ local copy = {version = VERSION, addon = addonName, protocol = 2, eligible = fal
 registry.copies[#registry.copies + 1] = copy
 
 local host
-local shield = {names = {}, furyNames = {}, fury = false, ends = {}, logged = {}, latest = nil, otherEnds = nil,
-    lastEnd = 0, soundIDs = {}, deferred = false}
+local shield = {names = {}, furyNames = {}, fury = false, lockouts = {}, ends = {}, logged = {}, latest = nil, otherEnds = nil,
+    lastEnd = 0, soundIDs = {}, deferred = false,
+    -- The lockout timers, by person and lockout ("Name:forbearance"): who,
+    -- the name shown, the lockout, its end, and its length. Casts sent and
+    -- not yet done: their target by cast GUID, and by spell ID.
+    timers = {}, pending = {}, pendingCount = 0, pendingBySpell = {}}
 local frame
+-- Whether each lockout is yours, and its length as read from your own
+-- debuff this session (nil until read: then the table's seconds).
+for _, lockout in ipairs(LOCKOUTS) do
+    shield.lockouts[lockout.key] = {known = false}
+end
+-- A cast whose target the client kept secret: it starts no timer.
+local UNKNOWN_TARGET = {}
 
 -- The copy that draws the ring: among the copies taking part, the newest
 -- version, the first registered on a tie.
@@ -276,6 +340,12 @@ ShieldDisplay.DEFAULT_PLACE = {point = DEFAULT_POINT[1], relativePoint = DEFAULT
     y = DEFAULT_POINT[4]}
 -- The break sound a player starts with, a Dyre's Sounds key.
 ShieldDisplay.DEFAULT_BREAK_SOUND = DEFAULT_BREAK_SOUND
+-- The lockout timers' size at 100% and their default place, for a host that
+-- makes them a widget (layout.adoptLockouts).
+ShieldDisplay.LOCKOUT_WIDTH = LOCKOUT_WIDTH
+ShieldDisplay.LOCKOUT_HEIGHT = LOCKOUT_HEIGHT
+ShieldDisplay.LOCKOUT_PLACE = {point = LOCKOUT_PLACE.point, relativePoint = LOCKOUT_PLACE.relativePoint,
+    x = LOCKOUT_PLACE.x, y = LOCKOUT_PLACE.y}
 
 function ShieldDisplay.SanitizeScale(value)
     if type(value) ~= "number" or value ~= math.floor(value) then
@@ -335,20 +405,29 @@ end
 
 -- Settings with defaults, repaired so a damaged or older table cannot break it.
 -- Locked by default: unlocked, the ring takes the mouse to be dragged.
-function ShieldDisplay.Sanitize(settings)
-    settings = type(settings) == "table" and settings or {}
-    local position = settings.position
+-- A saved place as a new table, or nil when it is damaged.
+local function SanitizePosition(position)
     if type(position) ~= "table" or type(position.point) ~= "string" or type(position.relativePoint) ~= "string"
         or type(position.x) ~= "number" or type(position.y) ~= "number" then
-        position = nil
+        return nil
     end
+    return {point = position.point, relativePoint = position.relativePoint, x = position.x, y = position.y}
+end
+
+function ShieldDisplay.Sanitize(settings)
+    settings = type(settings) == "table" and settings or {}
     return {
         enabled = settings.enabled ~= false,
         locked = settings.locked ~= false,
-        position = position and {point = position.point, relativePoint = position.relativePoint,
-            x = position.x, y = position.y},
+        position = SanitizePosition(settings.position),
         number = settings.number ~= false,
         icons = settings.icons ~= false,
+        lockout = settings.lockout ~= false,
+        lockoutTarget = settings.lockoutTarget ~= false,
+        lockoutGroup = settings.lockoutGroup ~= false,
+        -- The lockout timers' own place and size (a host widget's store keys).
+        lockoutPosition = SanitizePosition(settings.lockoutPosition),
+        lockoutScale = ShieldDisplay.SanitizeScale(settings.lockoutScale),
         breakSound = settings.breakSound == true,
         breakSoundKey = ShieldDisplay.SanitizeBreakSound(settings.breakSoundKey),
         scale = ShieldDisplay.SanitizeScale(settings.scale),
@@ -597,6 +676,201 @@ local function ActiveShields()
     return anyUp, nil
 end
 
+-- Whether you know a spell that puts this lockout on, any rank. Checked
+-- again when your spells change.
+local function KnowsLockout(lockout)
+    local known = type(IsPlayerSpell) == "function" and IsPlayerSpell
+        or type(IsSpellKnown) == "function" and IsSpellKnown
+    if not known then
+        return false
+    end
+    for _, entry in ipairs(SHIELDS) do
+        for _, key in ipairs(lockout.casts) do
+            if entry.key == key then
+                for _, spellID in ipairs(entry.ranks) do
+                    if known(spellID) then
+                        return true
+                    end
+                end
+            end
+        end
+    end
+    return false
+end
+
+-- Whether any lockout is yours, for the settings rows.
+function ShieldDisplay.KnowsLockout()
+    for _, lockout in ipairs(LOCKOUTS) do
+        if KnowsLockout(lockout) then
+            return true
+        end
+    end
+    return false
+end
+
+local function AnyLockoutKnown()
+    for _, state in pairs(shield.lockouts) do
+        if state.known then
+            return true
+        end
+    end
+    return false
+end
+
+-- A friendly target you can help. A secret answer counts as no, so a hostile
+-- target never shows a timer.
+local function TargetFriendly()
+    if type(UnitExists) ~= "function" or type(UnitCanAssist) ~= "function" then
+        return false
+    end
+    local exists = UnitExists("target")
+    if IsSecret(exists) or not exists then
+        return false
+    end
+    local assist = UnitCanAssist("player", "target")
+    return not IsSecret(assist) and assist == true
+end
+
+-- A unit's name as the timers keep it: "Name-Realm" for another realm, else
+-- "Name", and the short name to show. Nil when the client gives no name or a
+-- secret one.
+local function UnitKey(unit)
+    if type(UnitName) ~= "function" then
+        return nil
+    end
+    local name, realm = UnitName(unit)
+    if IsSecret(name) or IsSecret(realm) or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    if type(realm) == "string" and realm ~= "" then
+        return name .. "-" .. realm, name
+    end
+    return name, name
+end
+
+-- You, then your raid or your party.
+local function GroupUnits()
+    local units = {"player"}
+    local raid = type(IsInRaid) == "function" and IsInRaid()
+    local count = type(GetNumGroupMembers) == "function" and GetNumGroupMembers() or 0
+    if IsSecret(raid) or IsSecret(count) or type(count) ~= "number" then
+        return units
+    end
+    if raid then
+        for index = 1, math.min(count, MAX_RAID) do
+            units[#units + 1] = "raid" .. index
+        end
+    elseif count > 0 then
+        for index = 1, MAX_PARTY do
+            units[#units + 1] = "party" .. index
+        end
+    end
+    return units
+end
+
+-- The timers still running, shortest first; ended ones are dropped.
+local function LiveTimers()
+    local now, list = GetTime(), {}
+    for key, timer in pairs(shield.timers) do
+        if timer.ends > now then
+            list[#list + 1] = timer
+        else
+            shield.timers[key] = nil
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.ends ~= b.ends then
+            return a.ends < b.ends
+        end
+        return a.person < b.person
+    end)
+    return list
+end
+
+-- The top line (your friendly target's timer when it has one and its switch
+-- is on, else yours) and the rows (everyone else's, when their switch is on).
+local function LockoutPicks(settings)
+    local timers = LiveTimers()
+    local mine = UnitKey("player")
+    local friend = settings.lockoutTarget and TargetFriendly() and UnitKey("target")
+    local top
+    for _, wanted in ipairs({friend ~= mine and friend or false, mine or false}) do
+        for _, timer in ipairs(timers) do
+            if not top and wanted and timer.person == wanted then
+                top = timer
+            end
+        end
+    end
+    local rows = {}
+    if settings.lockoutGroup then
+        for _, timer in ipairs(timers) do
+            if timer ~= top and #rows < LOCKOUT_ROWS then
+                rows[#rows + 1] = timer
+            end
+        end
+    end
+    return top, rows, mine
+end
+
+-- One timer on a line: its icon, the sweep and the client's countdown numbers
+-- from its start and length (no OnUpdate of DSU's), and whose it is.
+local function ShowTimer(line, timer, label)
+    if not timer then
+        line:Hide()
+        return
+    end
+    line.icon:SetTexture(type(C_Spell.GetSpellTexture) == "function" and C_Spell.GetSpellTexture(timer.lockout.spell)
+        or nil)
+    if line.ends ~= timer.ends or line.duration ~= timer.duration then
+        line.ends, line.duration = timer.ends, timer.duration
+        line.cooldown:SetCooldown(timer.ends - timer.duration, timer.duration)
+    end
+    line.label:SetText(label)
+    line:Show()
+end
+
+-- The lockout frame: shown while a timer of yours is up, or as a sample while
+-- unlocked; hidden otherwise, the host's outline with it. Each line is placed
+-- here, so the rows move up when there is no top line.
+local function RefreshLockouts()
+    local box = shield.lockFrame
+    if not box then
+        return
+    end
+    local settings = Config()
+    local on = settings.enabled and settings.lockout and AnyLockoutKnown()
+    local unlocked = on and not settings.locked
+    local top, rows, mine = nil, {}, nil
+    if on and not unlocked then
+        top, rows, mine = LockoutPicks(settings)
+    end
+    ShowTimer(box.top, top, top and (top.person == mine and LOCKOUT_SELF or top.short))
+    local y = top and -(LOCKOUT_ICON + LOCKOUT_GAP) or 0
+    for index, line in ipairs(box.rows) do
+        local timer = rows[index]
+        line:ClearAllPoints()
+        line:SetPoint("TOPLEFT", box, "TOPLEFT", 0, y - (index - 1) * (LOCKOUT_ROW_ICON + LOCKOUT_GAP))
+        ShowTimer(line, timer, timer and (timer.person == mine and LOCKOUT_SELF or timer.short))
+    end
+    if unlocked then
+        -- The icon of a lockout of yours.
+        for _, lockout in ipairs(LOCKOUTS) do
+            if shield.lockouts[lockout.key].known then
+                local texture = type(C_Spell.GetSpellTexture) == "function" and C_Spell.GetSpellTexture(lockout.spell)
+                for _, icon in ipairs(box.sampleIcons) do
+                    icon:SetTexture(texture or "Interface\Icons\INV_Misc_QuestionMark")
+                end
+                break
+            end
+        end
+    end
+    box.sample:SetShown(unlocked)
+    if not box.adopted then
+        box:EnableMouse(false)
+    end
+    box:SetShown(unlocked or top ~= nil or #rows > 0)
+end
+
 -- A plain frame, so it can resize also in combat. A bare SetScale grows a
 -- frame away from its anchor (found in client: anchored to UIParent's
 -- corner, it moved right and up), so a placed ring keeps its center, saved
@@ -659,6 +933,7 @@ function ShieldDisplay.Refresh()
     else
         frame:Hide()
     end
+    RefreshLockouts()
 end
 
 local function ScheduleRefresh(seconds)
@@ -743,6 +1018,202 @@ local function OnAbsorbChanged()
     ShieldDisplay.Refresh()
 end
 
+-- A timer for a person and a lockout; the display looks again at its end.
+local function TimerKey(person, lockout)
+    return person .. ":" .. lockout.key
+end
+
+local function SetTimer(person, short, lockout, ends, duration)
+    local timer = shield.timers[TimerKey(person, lockout)]
+    if timer and timer.ends == ends and timer.duration == duration then
+        return
+    end
+    shield.timers[TimerKey(person, lockout)] = {person = person, short = short, lockout = lockout, ends = ends,
+        duration = duration}
+    ScheduleRefresh(ends - GetTime())
+end
+
+-- A readable number above 0, else nil.
+local function Positive(value)
+    if IsSecret(value) or type(value) ~= "number" or value <= 0 then
+        return nil
+    end
+    return value
+end
+
+-- The length a cast of yours gives a lockout: the one read from your own
+-- debuff this session, else the base. Talents are never read.
+local function LockoutLength(lockout)
+    return shield.lockouts[lockout.key].length or lockout.seconds
+end
+
+-- Whether a read debuff came from your cast: its source is you, or, with no
+-- readable source, it is on you.
+local function FromYou(aura, unit)
+    local source = aura.sourceUnit
+    if type(source) == "string" and not IsSecret(source) then
+        return source == "player"
+    end
+    return unit == "player"
+end
+
+-- A unit's lockout debuffs, where debuffs are readable (the callers check):
+-- each one's own end and length, whoever put it on, or no timer once it has
+-- gone. These reads also put right a timer started from a cast, and one of
+-- yours teaches the length your next casts use.
+local function ReadLockouts(unit)
+    local person, short = UnitKey(unit)
+    if not person then
+        return
+    end
+    for _, lockout in ipairs(LOCKOUTS) do
+        local name = shield.lockouts[lockout.key].known and C_Spell.GetSpellName(lockout.spell)
+        if name then
+            local key = TimerKey(person, lockout)
+            local aura = C_UnitAuras.GetAuraDataBySpellName(unit, name, LOCKOUT_FILTER)
+            if type(aura) == "table" then
+                local kept = shield.timers[key]
+                local length = Positive(aura.duration)
+                if length and FromYou(aura, unit) then
+                    shield.lockouts[lockout.key].length = length
+                end
+                local ends = Positive(aura.expirationTime)
+                    or kept and kept.ends > GetTime() and kept.ends or GetTime() + LockoutLength(lockout)
+                SetTimer(person, short, lockout, ends, length or LockoutLength(lockout))
+            else
+                shield.timers[key] = nil
+            end
+        end
+    end
+end
+
+local function CanReadAuras()
+    return not AurasHidden() and type(C_UnitAuras) == "table"
+        and type(C_UnitAuras.GetAuraDataBySpellName) == "function"
+end
+
+-- Everyone's, where readable: you, your group, and a friendly target.
+local function ReadAllLockouts()
+    if not AnyLockoutKnown() or not CanReadAuras() then
+        return
+    end
+    for _, unit in ipairs(GroupUnits()) do
+        ReadLockouts(unit)
+    end
+    if TargetFriendly() then
+        ReadLockouts("target")
+    end
+end
+
+-- One unit's, on its debuff changes (a friendly target, or a group member).
+local function CheckLockoutUnit(unit)
+    if AnyLockoutKnown() and CanReadAuras() and (unit ~= "target" or TargetFriendly()) then
+        ReadLockouts(unit)
+    end
+    RefreshLockouts()
+end
+
+-- The lockout a cast of this spell puts on, when it is yours.
+local function LockoutForSpell(spellID)
+    if IsSecret(spellID) or type(spellID) ~= "number" then
+        return nil
+    end
+    local name = C_Spell.GetSpellName(spellID)
+    local entry = name and shield.names[name]
+    if not entry then
+        return nil
+    end
+    for _, lockout in ipairs(LOCKOUTS) do
+        if shield.lockouts[lockout.key].known then
+            for _, key in ipairs(lockout.casts) do
+                if key == entry.key then
+                    return lockout
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- UNIT_SPELLCAST_SENT gives the cast's target by name, readable also in
+-- combat (Dyre's probe on Forever: "player Dyre Straytes 1026 false"); a
+-- spell only for yourself gives none ("player nil 1311015 false"). Kept
+-- by cast GUID, and by spell ID for a GUID the client keeps secret.
+local function OnCastSent(target, castGUID, spellID)
+    if not LockoutForSpell(spellID) then
+        return
+    end
+    local kept = UNKNOWN_TARGET
+    if not IsSecret(target) and (target == nil or type(target) == "string") then
+        kept = target or ""
+    end
+    if castGUID ~= nil and not IsSecret(castGUID) then
+        if shield.pendingCount >= MAX_PENDING then
+            shield.pending, shield.pendingCount = {}, 0
+        end
+        shield.pending[castGUID] = kept
+        shield.pendingCount = shield.pendingCount + 1
+    end
+    shield.pendingBySpell[spellID] = kept
+end
+
+-- The person a cast went to: no name is you. A name matches your group's
+-- members and your target by their full name or their short one; anyone else
+-- keeps the name as the client gave it.
+local function CastTarget(name)
+    if name == "" then
+        return UnitKey("player")
+    end
+    local units = GroupUnits()
+    units[#units + 1] = "target"
+    for _, unit in ipairs(units) do
+        local key, short = UnitKey(unit)
+        if key and (key == name or short == name) then
+            return key, short
+        end
+    end
+    return name, name:match("^[^%-]+") or name
+end
+
+-- A cast that put a lockout on someone (UNIT_SPELLCAST_SUCCEEDED, the same
+-- cast GUID as its SENT; a failed cast never gets here) starts that person's
+-- timer for the lockout's length, also in combat. An end already read from
+-- the debuff stays. Lockouts from other players' casts in combat cannot be
+-- seen; timers already up keep counting down.
+local function OnLockoutCast(castGUID, spellID)
+    local lockout = LockoutForSpell(spellID)
+    if not lockout then
+        return
+    end
+    -- A readable GUID must match its own SENT (a failed cast's SENT is
+    -- never another cast's); only a secret or missing one goes by spell.
+    local target
+    if castGUID ~= nil and not IsSecret(castGUID) then
+        target = shield.pending[castGUID]
+        if target ~= nil then
+            shield.pending[castGUID] = nil
+            shield.pendingCount = shield.pendingCount - 1
+        end
+    else
+        target = shield.pendingBySpell[spellID]
+    end
+    shield.pendingBySpell[spellID] = nil
+    if target == nil or target == UNKNOWN_TARGET then
+        return
+    end
+    local person, short = CastTarget(target)
+    if not person then
+        return
+    end
+    local length = LockoutLength(lockout)
+    local ends = GetTime() + length
+    local kept = shield.timers[TimerKey(person, lockout)]
+    if not (kept and kept.ends >= ends - CAST_SLACK) then
+        SetTimer(person, short, lockout, ends, length)
+    end
+    RefreshLockouts()
+end
+
 -- Out of combat your buffs are readable: a known shield that broke early ends,
 -- and one up after a reload, or put on you by another player, shows.
 local function CheckBuffs()
@@ -759,6 +1230,10 @@ local function CheckBuffs()
         end
     end
     shield.fury = fury
+    ReadLockouts("player")
+    if TargetFriendly() then
+        ReadLockouts("target")
+    end
     local anyKnown = false
     for _, entry in ipairs(SHIELDS) do
         local name = C_Spell.GetSpellName(entry.spell)
@@ -882,6 +1357,10 @@ local function PlaceRing()
 end
 
 function ShieldDisplay.ResetPosition()
+    local box = shield.lockFrame
+    if box and box.adopted and type(host.layout.resetLockouts) == "function" then
+        host.layout.resetLockouts(box)
+    end
     if frame and frame.adopted then
         if host.layout.resetPosition then
             host.layout.resetPosition(frame)
@@ -1045,6 +1524,92 @@ local function CreateIcons()
         container:UpdateAllAuras()
     end
     frame.icons, frame.crescents = icons, crescents
+end
+
+-- Whether you know each lockout's spells (at login, or when your spells
+-- change). One newly yours reads everyone's debuffs where it can.
+local function EnsureLockouts()
+    local grew = false
+    for _, lockout in ipairs(LOCKOUTS) do
+        local state = shield.lockouts[lockout.key]
+        if not state.known and KnowsLockout(lockout) then
+            state.known, grew = true, true
+        end
+    end
+    if grew then
+        ReadAllLockouts()
+    end
+end
+
+-- A line of the lockout frame: an icon with a cooldown whose countdown
+-- numbers are the client's own, and a name beside it. Neither takes the mouse.
+local function LockoutLine(parent, size, numberFont, labelFont)
+    local line = CreateFrame("Frame", nil, parent)
+    line:SetSize(size, size)
+    NoMouse(line)
+    line.icon = line:CreateTexture(nil, "ARTWORK")
+    line.icon:SetAllPoints()
+    line.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+    line.cooldown = CreateFrame("Cooldown", nil, line, "CooldownFrameTemplate")
+    line.cooldown:SetAllPoints(line)
+    line.cooldown:SetHideCountdownNumbers(false)
+    if type(line.cooldown.SetCountdownFont) == "function" then
+        line.cooldown:SetCountdownFont(numberFont)
+    end
+    NoMouse(line.cooldown)
+    line.label = line:CreateFontString(nil, "OVERLAY", labelFont)
+    line.label:SetPoint("LEFT", line, "RIGHT", LOCKOUT_GAP * 2, 0)
+    line:Hide()
+    return line
+end
+
+-- The lockout timers' frame, apart from the ring: a plain frame, so it
+-- changes in combat too. A widget host adopts it (places, drags, sizes,
+-- outlines, and saves it, and gives it the mouse only while unlocked);
+-- without one it sits at its default place and never takes the mouse.
+local function CreateLockoutFrame()
+    local box = CreateFrame("Frame", nil, UIParent)
+    shield.lockFrame = box
+    ShieldDisplay.lockFrame = box
+    box:SetSize(LOCKOUT_WIDTH, LOCKOUT_HEIGHT)
+    box.top = LockoutLine(box, LOCKOUT_ICON, LOCKOUT_BIG_FONT, LOCKOUT_LABEL_FONT)
+    box.top:SetPoint("TOPLEFT", box, "TOPLEFT")
+    box.rows = {}
+    for index = 1, LOCKOUT_ROWS do
+        box.rows[index] = LockoutLine(box, LOCKOUT_ROW_ICON, LOCKOUT_ROW_FONT, LOCKOUT_ROW_FONT)
+    end
+    -- The unlocked sample: the top line and two rows, each with a still number.
+    box.sample = CreateFrame("Frame", nil, box)
+    box.sample:SetAllPoints()
+    box.sampleIcons = {}
+    local function SampleLine(size, y, text, name, numberFont, labelFont)
+        local icon = box.sample:CreateTexture(nil, "ARTWORK")
+        icon:SetSize(size, size)
+        icon:SetPoint("TOPLEFT", box, "TOPLEFT", 0, y)
+        icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+        box.sampleIcons[#box.sampleIcons + 1] = icon
+        local number = box.sample:CreateFontString(nil, "OVERLAY", numberFont)
+        number:SetPoint("CENTER", icon, "CENTER")
+        number:SetText(text)
+        local label = box.sample:CreateFontString(nil, "OVERLAY", labelFont)
+        label:SetPoint("LEFT", icon, "RIGHT", LOCKOUT_GAP * 2, 0)
+        label:SetText(name)
+    end
+    SampleLine(LOCKOUT_ICON, 0, LOCKOUT_SAMPLE_TEXT, LOCKOUT_SELF, LOCKOUT_BIG_FONT, LOCKOUT_LABEL_FONT)
+    for index, row in ipairs(LOCKOUT_SAMPLE_ROWS) do
+        SampleLine(LOCKOUT_ROW_ICON, -(LOCKOUT_ICON + LOCKOUT_GAP) - (index - 1) * (LOCKOUT_ROW_ICON + LOCKOUT_GAP),
+            row.text, row.name, LOCKOUT_ROW_FONT, LOCKOUT_ROW_FONT)
+    end
+    box.sample:Hide()
+    box:Hide()
+    local layout = host.layout
+    if layout and type(layout.adoptLockouts) == "function" then
+        box.adopted = true
+        layout.adoptLockouts(box)
+    else
+        box:SetPoint(LOCKOUT_PLACE.point, UIParent, LOCKOUT_PLACE.relativePoint, LOCKOUT_PLACE.x, LOCKOUT_PLACE.y)
+        box:EnableMouse(false)
+    end
 end
 
 -- While unlocked, a sample of every part: the inner crescent and an icon in
@@ -1222,17 +1787,39 @@ events:SetScript("OnEvent", function(_, event, ...)
     if event == "COMBAT_LOG_EVENT_UNFILTERED" then
         OnCombatLog()
     elseif event == "UNIT_SPELLCAST_SUCCEEDED" then
-        local _, _, spellID = ...
+        local _, castGUID, spellID = ...
         OnShieldCast(spellID)
+        OnLockoutCast(castGUID, spellID)
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        -- Your own casts only (the client also sends it for "targettarget").
+        local unit, target, castGUID, spellID = ...
+        if unit == "player" then
+            OnCastSent(target, castGUID, spellID)
+        end
     elseif event == "UNIT_ABSORB_AMOUNT_CHANGED" then
         OnAbsorbChanged()
+    elseif event == "SPELLS_CHANGED" then
+        -- Learning a spell that puts a lockout on turns its timers on.
+        EnsureLockouts()
+        ShieldDisplay.Refresh()
+    elseif event == "PLAYER_TARGET_CHANGED" or (event == "UNIT_AURA" and ... == "target") then
+        CheckLockoutUnit("target")
+    elseif event == "GROUP_ROSTER_UPDATE" then
+        ReadAllLockouts()
+        RefreshLockouts()
     elseif event == "UNIT_MAXHEALTH" then
         UpdateFill()
-    elseif event == "UNIT_AURA" or event == "PLAYER_ENTERING_WORLD" then
+    elseif event == "UNIT_AURA" then
+        CheckBuffs()
+    elseif event == "PLAYER_ENTERING_WORLD" then
+        ReadAllLockouts()
         CheckBuffs()
     elseif event == "PLAYER_REGEN_DISABLED" then
         ShieldDisplay.Refresh()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        -- Every debuff readable again: each timer's real end, and none for a
+        -- lockout that went in combat.
+        ReadAllLockouts()
         CheckBuffs()
         ShieldDisplay.Refresh()
         if shield.deferred then
@@ -1240,11 +1827,22 @@ events:SetScript("OnEvent", function(_, event, ...)
         end
     elseif event == "ADDON_RESTRICTION_STATE_CHANGED" then
         -- At a restriction's end the buffs are read again.
+        ReadAllLockouts()
         CheckBuffs()
         ShieldDisplay.Refresh()
         if shield.deferred and not EncounterRestricted() then
             ShieldDisplay.ApplyBreakSound()
         end
+    end
+end)
+
+-- Your group's debuff changes, for their lockout timers: every unit's
+-- UNIT_AURA, so a frame of its own, apart from the one that takes yours and
+-- your target's.
+local groupEvents = CreateFrame("Frame")
+groupEvents:SetScript("OnEvent", function(_, _, unit)
+    if type(unit) == "string" and (unit:match("^party%d") or unit:match("^raid%d")) then
+        CheckLockoutUnit(unit)
     end
 end)
 
@@ -1273,19 +1871,24 @@ local function Start()
     if frame.adopted then
         host.layout.adopt(frame)
     end
+    CreateLockoutFrame()
+    EnsureLockouts()
     -- Only on Classic, and only for "log": Forever refuses this event.
     if (CLASSIC_AMOUNT == "log" or CLASSIC_AMOUNT == "auto") and PlainClient()
             and type(CombatLogGetCurrentEventInfo) == "function" then
         events:RegisterEvent("COMBAT_LOG_EVENT_UNFILTERED")
     end
-    for _, event in ipairs({"UNIT_SPELLCAST_SUCCEEDED", "UNIT_ABSORB_AMOUNT_CHANGED", "UNIT_MAXHEALTH",
-        "UNIT_AURA"}) do
+    for _, event in ipairs({"UNIT_SPELLCAST_SUCCEEDED", "UNIT_SPELLCAST_SENT", "UNIT_ABSORB_AMOUNT_CHANGED",
+        "UNIT_MAXHEALTH"}) do
         events:RegisterUnitEvent(event, "player")
     end
+    -- Your target's debuffs too, for its lockout timer.
+    events:RegisterUnitEvent("UNIT_AURA", "player", "target")
     for _, event in ipairs({"PLAYER_REGEN_ENABLED", "PLAYER_REGEN_DISABLED", "PLAYER_ENTERING_WORLD",
-        "ADDON_RESTRICTION_STATE_CHANGED"}) do
+        "ADDON_RESTRICTION_STATE_CHANGED", "SPELLS_CHANGED", "PLAYER_TARGET_CHANGED", "GROUP_ROSTER_UPDATE"}) do
         events:RegisterEvent(event)
     end
+    groupEvents:RegisterEvent("UNIT_AURA")
     CheckBuffs()
     ShieldDisplay.ApplyBreakSound()
 end
@@ -1299,9 +1902,15 @@ local function Stop()
     end
     shield.soundIDs = {}
     events:UnregisterAllEvents()
+    groupEvents:UnregisterAllEvents()
     if frame then
         frame:Hide()
     end
+    if shield.lockFrame then
+        shield.lockFrame:Hide()
+    end
+    shield.lockFrame = nil
+    ShieldDisplay.lockFrame = nil
     frame = nil
     ShieldDisplay.frame = nil
 end
@@ -1355,6 +1964,51 @@ end
 -- Debug: which absorb APIs exist and whether their values are secret, the
 -- owner, the shields tracked, and the ring's state. Each check runs on its own
 -- and reports a failure in chat, since the client may hide Lua errors.
+-- The lockout timers, for /dsu debug_shield: which lockouts are yours, the
+-- switches, the frame, what it shows, and one line per timer. Every value is
+-- DSU's own (no engine frame), and names are kept only when not secret.
+local function ReportLockouts(Report)
+    local settings = Config()
+    local known = {}
+    for _, lockout in ipairs(LOCKOUTS) do
+        if shield.lockouts[lockout.key].known then
+            known[#known + 1] = lockout.key
+        end
+    end
+    local lengths = {}
+    for _, lockout in ipairs(LOCKOUTS) do
+        lengths[#lengths + 1] = lockout.key .. ":" .. tostring(LockoutLength(lockout))
+            .. (shield.lockouts[lockout.key].length and "(read)" or "(base)")
+    end
+    Report(string.format("lockout known=%s lengths=%s switches=lockout:%s target:%s group:%s pending=%d",
+        #known > 0 and table.concat(known, "/") or "none", table.concat(lengths, ","), tostring(settings.lockout),
+        tostring(settings.lockoutTarget), tostring(settings.lockoutGroup), shield.pendingCount))
+    local box = shield.lockFrame
+    if not box then
+        Report("lockout frame=none")
+        return
+    end
+    -- Locals: an API may return no value, and tostring needs one.
+    local shown, visible, scale = box:IsShown(), box:IsVisible(), box:GetEffectiveScale()
+    local point, _, _, x, y = box:GetPoint()
+    local rows = 0
+    for _, line in ipairs(box.rows) do
+        if line:IsShown() then
+            rows = rows + 1
+        end
+    end
+    local topShown = box.top:IsShown()
+    local topLabel = box.top.label:GetText()
+    Report(string.format("lockout frame shown=%s visible=%s adopted=%s scale=%s at=%s %s,%s top=%s rows=%d",
+        Describe(shown), Describe(visible), tostring(box.adopted == true), Describe(scale), Describe(point),
+        Describe(x), Describe(y), topShown and Describe(topLabel) or "none", rows))
+    local now = GetTime()
+    for _, timer in ipairs(LiveTimers()) do
+        Report(string.format("lockout timer %s %s left=%.1fs of %ss", timer.short, timer.lockout.key,
+            timer.ends - now, tostring(timer.duration)))
+    end
+end
+
 function ShieldDisplay.ReportDebug(report)
     local function Report(text)
         report("debug_shield " .. text)
@@ -1383,7 +2037,8 @@ function ShieldDisplay.ReportDebug(report)
         if frame then
             local alpha = frame.visible:GetAlpha()
             Report("ringAlpha=" .. Describe(alpha) .. " minimumAbsorb=" .. MinimumAbsorb()
-                .. " sealOfFury=" .. tostring(shield.fury))
+                .. " sealOfFury=" .. tostring(shield.fury) .. " lockoutKnown=" .. tostring(AnyLockoutKnown())
+                .. " targetFriendly=" .. tostring(TargetFriendly()))
         end
     end)
     Step("maxHealth", function()
@@ -1443,6 +2098,9 @@ function ShieldDisplay.ReportDebug(report)
                 Report("icon " .. entry.key .. " not created")
             end
         end
+    end)
+    Step("lockouts", function()
+        ReportLockouts(Report)
     end)
     local now = GetTime()
     for _, entry in ipairs(SHIELDS) do

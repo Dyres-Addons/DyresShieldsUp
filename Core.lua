@@ -26,6 +26,12 @@ local WIDGET_KEY = "shield"
 -- moves the instructions to a tooltip; an older toolkit shows its prefix and
 -- the hint, "Shields Up: Shields", with no "drag to move".
 local WIDGET_NAME = "Shields"
+-- The lockout timers' widget (Dyre, 2026-12-05: movable and sizable, as Dyre's
+-- Buff Reminders' Righteous Fury reminder): its own place and size in the
+-- shield settings, under keys of its own, so the ring's stay as they are.
+local LOCKOUT_WIDGET_KEY = "lockouts"
+local LOCKOUT_WIDGET_NAME = "Lockout timers"
+local LOCKOUT_KEYS = {position = "lockoutPosition", scale = "lockoutScale"}
 -- Mage Tools Forever and Warlock Tools Forever drew this display before DSU
 -- drew it for everyone (author-approved, 1.2.0): a character's first DSU login
 -- copies its class's AddOn's shield settings once, so no layout resets. By
@@ -241,6 +247,34 @@ local function ResetRing()
     DSU.shieldWidget:ResetPosition()
 end
 
+-- The display hands over the lockout timers' frame too (layout.adoptLockouts).
+-- Its onUnlock sets the lock as the ring's does, whichever the toolkit calls
+-- first, and the display shows the sample.
+local function AdoptLockouts(frame)
+    local display = DSU.ShieldDisplay
+    DSU.lockoutWidget = DSU.toolkit.CreateWidget({
+        addon = addonName,
+        key = LOCKOUT_WIDGET_KEY,
+        title = LOCKOUT_WIDGET_NAME,
+        hint = LOCKOUT_WIDGET_NAME,
+        frame = frame,
+        store = DSU.db.shield,
+        keys = LOCKOUT_KEYS,
+        width = display.LOCKOUT_WIDTH,
+        height = display.LOCKOUT_HEIGHT,
+        point = display.LOCKOUT_PLACE,
+        sizes = {scale = PartSize()},
+        onUnlock = function(_, unlocked)
+            DSU.db.shield.locked = not unlocked
+            DSU.ShieldDisplay.Refresh()
+        end,
+    })
+end
+
+local function ResetLockouts()
+    DSU.lockoutWidget:ResetPosition()
+end
+
 -- Dyre's Toolkit Profile (Toolkit 2.10.0, Dyre: one profile per character
 -- that holds "every setting for every Dyre addon"): DSU's part is
 -- DyresShieldsUpDB, whose shield table holds every setting, the ring's place,
@@ -370,7 +404,8 @@ events:SetScript("OnEvent", function(self, event, loadedName)
     -- Called here rather than from each file's own PLAYER_LOGIN handler, so
     -- startup never depends on event handler order.
     DSU.ShieldDisplay.Initialize({settings = function() return DSU.db.shield end, report = DSU.Report,
-        layout = {adopt = AdoptRing, resetPosition = ResetRing}})
+        layout = {adopt = AdoptRing, resetPosition = ResetRing, adoptLockouts = AdoptLockouts,
+            resetLockouts = ResetLockouts}})
     DSU.InitializeOptions()
     toolkit.RegisterAddOn({addon = addonName, title = Metadata("Title") or DEFAULT_TITLE,
         openSettings = DSU.OpenSettings})

@@ -33,8 +33,10 @@ Forever.
   `SanitizeScale` and the scale constants, `SIZE`, `DEFAULT_PLACE`,
   `DEFAULT_BREAK_SOUND`, `SanitizeBreakSound`, `SoundChoices`, `SetupSoundMenu`,
   `PreviewBreakSound`, `Refresh`,
-  `ApplyBreakSound`, `ResetPosition`, `ReportDebug`, `IsOwner`, and
-  `OwnerAddOn`.
+  `ApplyBreakSound`, `ResetPosition`, `ReportDebug`, `IsOwner`,
+  `OwnerAddOn`, `KnowsLockout` (v15), and `LOCKOUT_WIDTH`,
+  `LOCKOUT_HEIGHT`, `LOCKOUT_PLACE`, and `layout.adoptLockouts` and
+  `resetLockouts` (v16).
 - Scope (author-approved): Shield.lua stays as it is. Its icon row holds the
   player's own class's shields (`class` on each entry), then the shared ones
   (Power Word: Shield, Blessing of Protection). Class shields only land on
@@ -87,6 +89,104 @@ Forever.
   rank) is only the end from a cast until the buff is read. A cast never
   shortens an end read from the buff (the buff can be read first), and a buff
   still up with no end to read never keeps an end that has passed.
+- Version 15 (a player's request on CurseForge, InevitableHawk; Dyre,
+  2026-12-05: in DSU, not DBR, because it belongs with the shield; then "Add
+  both now"): lockout timers. `LOCKOUTS`: Weakened Soul (6788, 15 s, from
+  Power Word: Shield) and Forbearance (25771, 1 min, from Divine Shield,
+  Divine Protection, Blessing of Protection, Templar's Bulwark), both debuffs, on Wowhead
+  Forever as in Classic, found by name (`HARMFUL`). A second lockout is a
+  `LOCKOUTS` row. v15 drew them as engine slots in the icon row; v16
+  replaced that (below).
+  - Templar's Bulwark (Forever 1.60.1, a Protection talent; 1311015 on
+    Wowhead Forever, one rank; an absorb of your maximum health for 8 s that
+    applies Forbearance; Dyre, 2026-12-05): a PALADIN absorb shield in
+    steel {0.72, 0.78, 0.92}, after the bubbles in the icon row, and a cast
+    in Forbearance's `casts`. The ring reads the absorb total and finds the
+    buff by name; the icon slot matches 1311015 only. Not yet checked in
+    client.
+  - A lockout is yours when you know any rank of a spell in its `casts`
+    (`KnowsLockout`, `IsPlayerSpell`), not by class; `EnsureLockouts` marks
+    it at login or on `SPELLS_CHANGED` and reads everyone's debuffs then.
+    A lockout that is not yours gets no timer, so a Priest with Forbearance
+    on him sees nothing.
+- Version 16 (Dyre, 2026-12-05, approved design): the lockout timers are a
+  frame of their own that DSU draws (`CreateLockoutFrame`,
+  `shield.lockFrame`, also `ShieldDisplay.lockFrame`), not engine slots.
+  Why: in client the engine slot never drew (Dyre's debug: slot made, ID
+  25771 matched, 8 s left, holder shown, every button value secret; nothing
+  showed with Forbearance up for 36 s), and a tiny icon in the icon row was
+  too small to see anyway. No AuraContainer for lockouts, no spot in the
+  icon row.
+  - The frame (`LOCKOUT_WIDTH` x `LOCKOUT_HEIGHT` at 100%, default place
+    `LOCKOUT_PLACE`, left of your character): a top line, a large icon
+    (`LOCKOUT_ICON`) with a Cooldown sweep and the client's countdown
+    numbers (`SetHideCountdownNumbers(false)`; `SetCountdownFont` when the
+    client has it) and a label; under it up to `LOCKOUT_ROWS` rows (a small
+    icon with the same cooldown, and the name). The top line is your
+    friendly target's timer when it has one and `lockoutTarget` is on, else
+    yours ("You"); the rows are every other live timer, shortest first,
+    when `lockoutGroup` is on. Rows move up when there is no top line. The
+    frame shows only while a timer shows, or as the unlocked sample (a still
+    "15", "You", and two sample rows), and hides when the last ends. Lines
+    and cooldowns take no mouse; no OnUpdate, no ticker, no sound.
+  - A widget host passes `layout.adoptLockouts(frame)` (and
+    `resetLockouts(frame)`, called by `ResetPosition`); DSU's Core makes it a
+    toolkit widget (key `lockouts`, title and hint "Lockout timers", store
+    `DyresShieldsUpDB.shield` with keys `lockoutPosition` and
+    `lockoutScale`, `sizes.scale`, mouse "unlocked"). Its onUnlock sets
+    `locked` as the ring's does, whichever the toolkit calls first. Without
+    one it sits at `LOCKOUT_PLACE` and never takes the mouse.
+  - Timers (`shield.timers`, by "person:lockout"): person is "Name" or
+    "Name-Realm" (`UnitKey`, from `UnitName`; a secret name is no person).
+    Out of combat (`CanReadAuras`: not `AurasHidden`), `ReadLockouts(unit)`
+    reads each known lockout by name on that unit and sets the real end and
+    length, or drops the timer once the debuff is gone. `ReadAllLockouts`
+    reads you, your party (party1-4) or raid (raid1-40), and a friendly
+    target, at login, `PLAYER_REGEN_ENABLED`, `GROUP_ROSTER_UPDATE`,
+    `ADDON_RESTRICTION_STATE_CHANGED`, and a lockout newly known. One unit's
+    `UNIT_AURA` reads that unit (`CheckLockoutUnit`): player and target on
+    the main frame, party and raid units on `groupEvents`, a frame of its own
+    that takes every unit's `UNIT_AURA`.
+  - In combat: `UNIT_SPELLCAST_SENT` (unit "player" only; the client also
+    sends it for "targettarget") gives the cast's target name, readable in
+    combat (Dyre's probe on Forever: "player Dyre Straytes 1026 false");
+    a spell only for yourself gives nil ("player nil 1311015 false"), which
+    is you. `OnCastSent` keeps it by cast GUID (at most `MAX_PENDING`), and
+    by spell ID for a secret GUID; a secret target is kept as unknown.
+    `UNIT_SPELLCAST_SUCCEEDED` with the same readable GUID (only a secret or
+    missing GUID goes by spell, so a failed cast's SENT never names another
+    cast's target) and a spell in a known lockout's `casts` starts that
+    person's timer for the lockout's `seconds`; an end read from the debuff
+    within `CAST_SLACK` stays. The length is `LockoutLength`: the one last
+    read this session from a debuff of yours (`AuraData.duration`, readable
+    and above 0, whose `sourceUnit` is "player", or on you with no readable
+    source), kept in `shield.lockouts[key].length` (a session value, not
+    saved: each login reads it again), else the table's `seconds`. Talents
+    change it (Sacred Duty 2/2: Forbearance 50 s for every source; Dyre's
+    tooltip, 2026-12-05) and are never read, so the first Forbearance after
+    login cast in combat may run 10 s long. `CastTarget` maps the name to you, a group
+    member, or your target by full or short name; anyone else keeps the
+    name as given. Other players' casts in combat cannot be seen; timers
+    already up keep counting down. Each timer schedules one
+    `ScheduleRefresh` at its end.
+  - Switches: `lockout` ("Weakened Soul and Forbearance"), `lockoutTarget`
+    ("Also on your target") and `lockoutGroup` ("Group members", new in
+    v16; both under `lockout`), from `Sanitize`, default on. "Shield
+    display" off turns the timers off too. The ring no longer stays up for
+    a lockout.
+  - AuraEngine.lua (DSU's one change to WTF's copy, from v15): a slot with
+    no bar or time text never starts the OnUpdate ticker, since a Cooldown
+    draws itself (the icon row's slots no longer tick).
+  - `/dsu debug_shield` prints `lockout known=... lengths=key:N(read|base)
+    switches=... pending=N`,
+    `lockout frame shown= visible= adopted= scale= at= top=<label> rows=N`,
+    and `lockout timer <name> <key> left=Ns of Ns` per live timer. Every
+    value is DSU's own; names are kept only when not secret.
+  - Open, not yet checked in client: the client may draw a Cooldown's
+    numbers only with the game's "Show numbers for cooldowns" option
+    (countdownForCooldowns) on; `UnitCanAssist` and `UnitName` may be
+    secret in combat (then the target's timer, or a cast's name match,
+    falls back as above).
 - Version 6 (with MTF and WTF; found in client): the break sound is one of
   the AddOn's own files in Sounds/, byte-identical in all three, chosen in a
   dropdown under the sound switch (author-approved: a default you can change,
@@ -188,12 +288,19 @@ Forever.
   request, Dyre, 2026-11-28: "I agree with this one": off hides the icon
   row, the unlocked sample's too, in and out of combat; Icon size greys while
   it is off, found in the layout by its variable, `GreyIconSize`, since
-  `AddWidgetSettings` has one predicate for every slider), then the
+  `AddWidgetSettings` has one predicate for every slider), "Weakened Soul
+  and Forbearance" (`lockout`) and under it "Also on your target"
+  (`lockoutTarget`) and "Group members" (`lockoutGroup`), all default on,
+  greyed until you know a spell that puts one on (Shield.lua Versions 15
+  and 16), then the
   toolkit's sliders (`AddWidgetSettings`, 50-150% in steps
   of 5, each with its default mark): Display size (the crescents), Text size,
   and Icon size, and Reset size for all three; labels carry no "(%)", since
-  the values show the % sign. While another AddOn draws the
-  ring, a greyed slider of DSU's own keeps the saved size.
+  the values show the % sign. Then, on DSU's own page only, the lockout
+  timers widget's Timer size and its Reset size (title "Lockout timers"),
+  greyed with the lockout switch and until a lockout is known; host pages
+  are Mage's and Warlock's, which never have one. While another AddOn draws
+  the ring, a greyed slider of DSU's own keeps the saved size.
 - The shield settings section (DSU 1.6.0; Dyre, 2026-11-26: class AddOns
   "should surface every setting in the wrapped addon's settings, and just
   pass-through the setting to the wrapped addon"; 2026-11-27: "Fix the
@@ -287,7 +394,10 @@ Forever.
   `sanitize` is `DSU.SanitizeDB` (repairs any table, `{}` gives the
   defaults). Key audit:
   - `shield` (in the profile): every setting (enabled, number, breakSound,
-    breakSoundKey, scale, textScale, iconScale) and the ring's `position`.
+    breakSoundKey, scale, textScale, iconScale, icons, lockout,
+    lockoutTarget, lockoutGroup) and the ring's `position`, and the lockout
+    timers' `lockoutPosition` and `lockoutScale` (`ReapplyWidgets` puts
+    both widgets back).
     `shield.locked` goes along but means nothing there: `refresh` sets it
     from the Toolkit's lock.
   - `migratedFrom` (a `characterKeys` entry, stays per character): the

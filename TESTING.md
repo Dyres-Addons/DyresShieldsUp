@@ -139,6 +139,38 @@ carry over:
       out of combat, with no gap, and the unlocked sample's icons too; Icon
       size greys the moment it is clicked, on DSU's page and on MTF's and
       WTF's Shield pages; on again, the icons come back at their size.
+- [ ] Lockout timers frame: `/dsu unlock` shows its sample left of your
+      character (a large icon with "15" and "You", two rows under it) with
+      the outline "DSU: Lockout timers"; drag it, set Timer size, lock, and
+      `/reload`: the place and size are kept. `/dsu reset` puts it back.
+      Locked, it never blocks clicks.
+- [ ] Forbearance, as a Paladin: Divine Protection out of combat shows the
+      large Forbearance icon with a sweep and the seconds counting down, and
+      "You", for 1 minute; it stays after the bubble ends and the frame hides
+      when Forbearance goes. The same in combat (from the cast). Divine
+      Shield and Templar's Bulwark do the same. If the seconds are missing,
+      check the game's "Show numbers for cooldowns" option
+      (countdownForCooldowns) and report it. With Sacred Duty 2/2,
+      Forbearance lasts 50 s; the first one after login, cast in combat, may
+      show 60 s until one is read out of combat (then `/dsu debug_shield`
+      shows `forbearance:50(read)`), and every later cast shows 50 s.
+- [ ] Weakened Soul, as a Priest in a party, in combat: Power Word: Shield on
+      a party member adds a row with their name and 15 s; on yourself, the
+      top line. Shield three members: the rows are shortest first. A cast
+      that fails adds nothing. After combat the rows match the debuffs
+      (another Priest's shield on a member counts; one dispelled is gone).
+- [ ] Target: target a friendly player with a lockout: their timer takes the
+      top line with their name, and yours moves to a row. A hostile target
+      (an enemy Paladin's Forbearance) shows nothing. "Also on your target"
+      off keeps you on top; "Group members" off hides the rows.
+- [ ] On a Warrior with another Priest's shield, the frame never shows, and
+      the three lockout rows and Timer size are greyed. `/dsu debug_shield`
+      prints the `lockout known=`, `lockout frame`, and `lockout timer`
+      lines with no `<SECRET>`.
+- [ ] Templar's Bulwark: the steel crescent fills with its absorb and drains
+      as it absorbs, its icon shows after Divine Protection's, and both go
+      when the buff ends. If the icon is missing, `/dsu debug_shield` lists
+      the buff's spell ID (the slot matches 1311015).
 - [ ] A tiny absorb (Seal of Fury) shows neither the crescent nor
       the number, at any Text size.
 - [ ] `/dsu unlock`, `/dyre unlock`, the minimap button, and "Unlock frames"
