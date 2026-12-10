@@ -111,8 +111,9 @@ local function fixture(options)
         end
     end
     state.member = member
+    -- state.surname: the player's, as Forever gives it (UnitName's second value).
     env.UnitName = function(unit)
-        if unit == "player" then return "Samara" end
+        if unit == "player" then return "Samara", state.surname end
         if unit == "target" and state.target then return state.target.name or "Bryn", state.target.realm end
         local entry = member(unit)
         if entry then return entry.name, entry.realm end
@@ -821,7 +822,7 @@ test("saved settings get defaults and are repaired on load", function()
     equal(shield.enabled, true)
     equal(shield.scale, 150)
     equal(shield.number, false)
-    equal(shield.position, nil, "a broken position is dropped")
+    equal(shield.position.x, 20, "a broken position: the old default place, where it showed")
     equal(fixture({db = "broken"}).suf.db.shield.scale, 100)
     equal(fixture({db = {shield = {scale = 72}}}).suf.db.shield.scale, 70, "sizes step by 5")
 end)
@@ -1196,7 +1197,8 @@ test("/dsu unlock shows the sample and outline to drag; /dsu lock locks every Dy
     state.slash("reset")
     equal(state.suf.db.shield.position, nil)
     equal(ring.points[1][1], "CENTER")
-    equal(ring.points[1][4], 20, "the display's default place")
+    equal(ring.points[1][4], 129, "the display's default place")
+    equal(ring.points[1][5], -196)
     contains(state.last(), "default place")
 end)
 test("without the absorb API the display stays off with one message", function()
@@ -1209,7 +1211,7 @@ test("/dsu debug_shield runs every step", function()
     state.clear()
     state.slash("debug_shield")
     local text = table.concat(state.messages, "|")
-    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v16 (running)")
+    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v17 (running)")
     contains(text, "minimumAbsorb=75")
     contains(text, "the absorb total shows above your character")
     equal(text:find("failed", 1, true), nil, "every debug step ran")
@@ -1764,6 +1766,76 @@ test("with no source, a new character starts at DSU's defaults", function()
     equal(fixture({db = {migratedFrom = 5}}).suf.db.migratedFrom, nil, "repaired on load")
 end)
 
+-- Default places (Dyre, 2026-12-08: his Priest's places, "make these the
+-- defaults for new players"; existing players keep theirs).
+local function placedAt(frame, x, y, what)
+    local point = frame.points[#frame.points]
+    equal(point[1], "CENTER", what)
+    equal(point[3], "CENTER", what)
+    equal(point[4], x, what)
+    equal(point[5], y, what)
+end
+
+test("a new save starts with the ring and the lockout timers right of your character", function()
+    local state = fixture({class = "PRIEST"})
+    equal(state.suf.db.shield.position, nil, "no place saved: the default")
+    equal(state.suf.db.shield.lockoutPosition, nil)
+    equal(state.suf.db.placesKept, true)
+    placedAt(state.ring(), 129, -196, "the ring")
+    placedAt(state.lockFrame(), 245, 0, "the lockout timers")
+end)
+
+test("an older save with no place keeps the old default places, written once", function()
+    local state = fixture({class = "PRIEST", db = {shield = {scale = 120}}})
+    local shield = state.suf.db.shield
+    equal(shield.position.x, 20, "the place it showed at")
+    equal(shield.position.y, -20)
+    equal(shield.lockoutPosition.x, -200)
+    equal(shield.lockoutPosition.y, -20)
+    placedAt(state.ring(), 20, -20, "the ring stays")
+    placedAt(state.lockFrame(), -200, -20, "the lockout timers stay")
+    -- /dsu reset goes to the new places, and the next login keeps them there.
+    state.slash("reset")
+    placedAt(state.ring(), 129, -196, "reset: the new place")
+    placedAt(state.lockFrame(), 245, 0, "reset: the new place")
+    local again = fixture({class = "PRIEST", db = state.suf.db})
+    equal(again.suf.db.shield.position, nil, "written once, never again")
+    equal(again.suf.db.shield.lockoutPosition, nil)
+    placedAt(again.ring(), 129, -196, "after a reset and a reload")
+end)
+
+test("an older save with places keeps them; one with only the ring's place keeps the old timer place", function()
+    local saved = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 1195.33, y = 403.89}
+    local state = fixture({class = "PRIEST", db = {shield = {position = saved,
+        lockoutPosition = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 1311.67, y = 600}}}})
+    local shield = state.suf.db.shield
+    equal(shield.position.x, 1195.33)
+    equal(shield.position.relativePoint, "BOTTOMLEFT")
+    equal(shield.lockoutPosition.x, 1311.67)
+    local ringOnly = fixture({class = "PRIEST", db = {shield = {position = saved}}}).suf.db.shield
+    equal(ringOnly.position.x, 1195.33, "the dragged ring stays")
+    equal(ringOnly.lockoutPosition.x, -200, "the timers stay where they showed")
+end)
+
+test("profile Defaults use the new places", function()
+    local state = fixture({class = "PRIEST", db = {shield = {scale = 140}}})
+    placedAt(state.ring(), 20, -20, "before: the old place")
+    local ok = state.toolkitNS.profile:CopyFrom(state.toolkit.PROFILE_DEFAULTS)
+    equal(ok, true)
+    equal(state.suf.db.shield.position, nil)
+    equal(state.suf.db.shield.lockoutPosition, nil)
+    placedAt(state.ring(), 129, -196, "Defaults")
+    placedAt(state.lockFrame(), 245, 0, "Defaults")
+end)
+
+test("a first DSU login that copies MTF with no place keeps the ring at the old place", function()
+    local source = mtfShield()
+    source.position = nil
+    local state = fixture({class = "MAGE", globals = {MageToolsForeverDB = {shield = source}}})
+    equal(state.suf.db.shield.position.x, 20, "where Mage Tools Forever drew it")
+    equal(state.suf.db.shield.lockoutPosition, nil, "MTF had no lockout timers: the new place")
+end)
+
 -- Hosts of the shared display without widgets (MTF and WTF 1.1.0) ----------------
 
 test("a v9-style host keeps its toolkit drag and save, and a size change keeps the center", function()
@@ -1902,7 +1974,7 @@ test("the kept display size slider has the gold default mark; an older Toolkit g
 end)
 test("a newer copy elsewhere takes over; DSU takes over from an older one", function()
     local newer = fixture({shieldCopies = {{addon = "MageToolsForever", before = true, runs = true,
-        version = 16}}})
+        version = 17}}})
     equal(newer.suf.ShieldDisplay.IsOwner(), false)
     local older = fixture({shieldCopies = {{addon = "WarlockToolsForever", runs = true, version = 2}}})
     equal(older.suf.ShieldDisplay.IsOwner(), true)
@@ -2602,6 +2674,131 @@ test("In combat a cast starts a timer on the person it went to, from SENT's name
     state.runTimers()
     equal(box.shown, false, "all over")
 end)
+-- The people with a timer, by key, from /dsu debug_shield.
+local function timerPeople(state)
+    state.clear()
+    state.slash("debug_shield")
+    local people = {}
+    for _, line in ipairs(state.messages) do
+        local person = line:match("lockout timer (.-) %l+ left=")
+        if person then people[#people + 1] = person end
+    end
+    table.sort(people)
+    return table.concat(people, ",")
+end
+test("You are never a group row: every name form that means you is the one You timer (Dyre, 2026-12-08)", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    -- Forever: UnitName's second value is the surname, and SENT says "First Last".
+    state.surname = "Shadowmoon"
+    state.group = {{unit = "raid1", name = "Samara", realm = "Shadowmoon", debuffs = {}},
+        {unit = "raid2", name = "Bryn", realm = "Ashvale", debuffs = {}}}
+    state.raid = true
+    state.emit("GROUP_ROSTER_UPDATE")
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    for _, form in ipairs({"Samara Shadowmoon", "Samara-Shadowmoon", "Samara"}) do
+        state.now = state.now + 1
+        state.castOn(POWER_WORD_SHIELD, form)
+        equal(box.top.label.text, "You", form)
+        equal(rowLabels(box), "", form .. " is not a row")
+    end
+    -- Your own raid unit's debuff, read after combat, is the same timer.
+    state.combat = false
+    weakenedSoul(state, 15, 10)
+    lockoutDebuff(state.member("raid1").debuffs, "Weakened Soul", WEAKENED_SOUL, 15, state.now, 10)
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(box.top.label.text, "You")
+    equal(rowLabels(box), "", "your raid unit is you")
+    -- A real member still gets a row, by the name SENT gives.
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(POWER_WORD_SHIELD, "Bryn Ashvale")
+    equal(rowLabels(box), "Bryn")
+    -- Someone else with your first name and another surname is not you.
+    state.castOn(POWER_WORD_SHIELD, "Samara Duskwood")
+    equal(rowLabels(box), "Bryn,Samara", "another Samara keeps her own row")
+end)
+test("A first name alone is not you while another member has it (Dyre, 2026-12-09: two names each)", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    state.surname = "Shadowmoon"
+    state.group = {{unit = "raid1", name = "Samara", realm = "Shadowmoon", debuffs = {}},
+        {unit = "raid2", name = "Samara", realm = "Duskwood", debuffs = {}}}
+    state.raid = true
+    state.emit("GROUP_ROSTER_UPDATE")
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(POWER_WORD_SHIELD, "Samara")
+    equal(box.top.label.text == "You", false, "two Samaras: the first name alone is not you")
+    state.castOn(POWER_WORD_SHIELD, "Samara Shadowmoon")
+    equal(box.top.label.text, "You", "your whole name is you")
+end)
+test("Solo, as in Dyre's screenshot: a shield cast on yourself by name is You, not a row", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    state.surname = "Shadowmoon"
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    for _, form in ipairs({"Samara Shadowmoon", "Samara-Shadowmoon", "Samara"}) do
+        state.now = state.now + 1
+        state.castOn(POWER_WORD_SHIELD, form)
+        equal(box.top.label.text, "You", form)
+        equal(rowLabels(box), "", form .. " is not a row")
+    end
+    equal(timerPeople(state), "Samara-Shadowmoon", "one timer")
+    -- The surname only from UnitFullName: the name still means you.
+    local other = fixture({class = "PRIEST"})
+    other.env.UnitFullName = function(unit) if unit == "player" then return "Samara", "Shadowmoon" end end
+    other.combat = true
+    other.emit("PLAYER_REGEN_DISABLED")
+    other.castOn(POWER_WORD_SHIELD, "Samara Shadowmoon")
+    equal(other.lockFrame().top.label.text, "You")
+    equal(rowLabels(other.lockFrame()), "")
+    equal(timerPeople(other), "Samara")
+end)
+test("Names a cast gives: two members with one first name never share a timer, and secret names are never you", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    party(state, {"Kael-Brightwood", "Kael-Stonehelm"})
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    state.castOn(POWER_WORD_SHIELD, "Kael Stonehelm")
+    equal(rowLabels(box), "Kael", "the full name finds the right one")
+    equal(timerPeople(state), "Kael-Stonehelm")
+    -- A first name alone that two members have matches neither of them.
+    state.castOn(POWER_WORD_SHIELD, "Kael")
+    equal(timerPeople(state), "Kael,Kael-Stonehelm", "kept apart, as the client named it")
+    -- A first name alone that one member has finds that member.
+    party(state, {"Bryn-Ashvale"})
+    state.castOn(POWER_WORD_SHIELD, "Bryn")
+    contains(timerPeople(state), "Bryn-Ashvale")
+    -- A secret own name: nothing is you, and nothing errors.
+    local hidden = secret()
+    state.secrets[hidden] = true
+    local unitName = state.env.UnitName
+    state.env.UnitName = function(unit) if unit == "player" then return hidden end return unitName(unit) end
+    state.castOn(POWER_WORD_SHIELD, "Samara")
+    state.env.UnitName = unitName
+    equal(box.top.shown, false, "no You line")
+    contains(timerPeople(state), "Samara", "kept as a name, not compared")
+end)
+test("A timer kept under your name from a cast before your name was readable joins yours", function()
+    local state = fixture({class = "PRIEST"})
+    local box = state.lockFrame()
+    state.surname = "Shadowmoon"
+    state.combat = true
+    state.emit("PLAYER_REGEN_DISABLED")
+    local unitName = state.env.UnitName
+    state.env.UnitName = function(unit) if unit ~= "player" then return unitName(unit) end end
+    state.castOn(POWER_WORD_SHIELD, "Samara Shadowmoon")
+    state.env.UnitName = unitName
+    state.now = state.now + 1
+    state.emit("UNIT_AURA", "party1")
+    equal(box.top.label.text, "You", "merged into yours")
+    equal(rowLabels(box), "")
+    equal(timerPeople(state), "Samara-Shadowmoon")
+end)
 test("Out of combat the debuffs put each timer right: their real end, and none for one that went", function()
     local state = fixture({class = "PRIEST"})
     local box = state.lockFrame()
@@ -2807,7 +3004,7 @@ test("Lockout timers: on by default, and each switch does its part, in combat to
     equal(repaired.lockout, true, "repaired on load")
     equal(repaired.lockoutGroup, true)
     equal(repaired.lockoutScale, 150)
-    equal(repaired.lockoutPosition, nil)
+    equal(repaired.lockoutPosition.x, -200, "a broken place in an older save: the old default")
     local state = fixture({class = "PRIEST"})
     local box = state.lockFrame()
     weakenedSoul(state, 15)
@@ -2859,7 +3056,8 @@ test("Lockout timers: unlocked, a sample shows to place them; Timer size and /ds
     state.suf.db.shield.lockoutPosition = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = 1, y = 2}
     state.slash("reset")
     equal(state.suf.db.shield.lockoutPosition, nil)
-    equal(box.points[#box.points][4], -200, "the default place, left of your character")
+    equal(box.points[#box.points][4], 245, "the default place, right of your character")
+    equal(box.points[#box.points][5], 0)
 end)
 test("Lockout timers draw with no OnUpdate and no ticker: one timer at each end", function()
     local state = fixture({class = "PRIEST"})

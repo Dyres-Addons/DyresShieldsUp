@@ -109,6 +109,40 @@ Forever.
     it at login or on `SPELLS_CHANGED` and reads everyone's debuffs then.
     A lockout that is not yours gets no timer, so a Priest with Forbearance
     on him sees nothing.
+- Version 17 (Dyre, 2026-12-08, screenshot
+  artwork/screenshots/priest-power-word-shield.png: his own Priest showed as a
+  group row beside "You", "you shouldn't be in the 'others' list"). Cause: on
+  Forever UnitName's second value is the surname, not a realm (Dyre's Toolkit
+  AGENTS.md, "Profiles"), so `UnitKey("player")` is "First-Last", while
+  UNIT_SPELLCAST_SENT names the target "First Last" (the probe in Shield.lua).
+  `CastTarget` matched neither the key nor the short name, so the cast's timer
+  kept "First Last" as a second person. The same split hit group members (a
+  read timer "Bryn-Ashvale", a cast timer "Bryn Ashvale"). Now: `IsSelfName`
+  (the rules of WTF's whisper check, written here, not copied: "First",
+  "First Last", "First-Last"; a last name must match UnitName's or
+  UnitFullName's second value, unless neither gives one; secret names never
+  compared) sends every name that means you to `UnitKey("player")`; a full
+  name matches a unit's key with spaces and hyphens taken out (`Squash`); a
+  first name alone matches only when one person in the group or target has
+  it, so two members named alike never share a timer. A cast name matched to
+  no one is kept as given (`named`), and `LiveTimers` moves such a timer into
+  yours when it turns out to be you, the later end kept. `/dsu debug_shield`
+  prints each timer's key, not its short name.
+  Also in v17 (one unreleased version), the default places (Dyre, 2026-12-08:
+  "make these the defaults for new players", his places on his Priest, Dyre
+  Shadow, on a 2133.33 x 1200 UI): `DEFAULT_PLACE` CENTER/CENTER +129, -196
+  (was +20, -20) and `LOCKOUT_PLACE` CENTER/CENTER +245, 0 (was -200, -20),
+  both right of your character. The toolkit saves a place only on a drag
+  (Widgets.lua `RegisterMovable`'s save; `ResetPosition` sets it to nil), so
+  a save with no place shows the default. DSU's Core.lua keeps old players
+  where they were, as DDT 1.10.0 keeps its old look: `SanitizeDB` writes
+  `DSU.OLD_PLACES` into `position` and `lockoutPosition` when they are
+  missing from a save that already had a `shield` table, once
+  (`db.placesKept`, a profile key, set on every save after); a new save (no
+  `shield` table) gets the new places. So `/dsu reset` and profile Defaults
+  (the toolkit sanitizes an empty table) use the new places. A first login
+  that copies MTF's or WTF's ring with no place writes the old ring place.
+  A host other than DSU gets the new defaults with no such step.
 - Version 16 (Dyre, 2026-12-05, approved design): the lockout timers are a
   frame of their own that DSU draws (`CreateLockoutFrame`,
   `shield.lockFrame`, also `ShieldDisplay.lockFrame`), not engine slots.
@@ -118,7 +152,7 @@ Forever.
   too small to see anyway. No AuraContainer for lockouts, no spot in the
   icon row.
   - The frame (`LOCKOUT_WIDTH` x `LOCKOUT_HEIGHT` at 100%, default place
-    `LOCKOUT_PLACE`, left of your character): a top line, a large icon
+    `LOCKOUT_PLACE`, right of your character since v17): a top line, a large icon
     (`LOCKOUT_ICON`) with a Cooldown sweep and the client's countdown
     numbers (`SetHideCountdownNumbers(false)`; `SetCountdownFont` when the
     client has it) and a label; under it up to `LOCKOUT_ROWS` rows (a small
@@ -400,6 +434,8 @@ Forever.
     both widgets back).
     `shield.locked` goes along but means nothing there: `refresh` sets it
     from the Toolkit's lock.
+  - `placesKept` (in the profile): the old default places were written once
+    (see Version 17).
   - `migratedFrom` (a `characterKeys` entry, stays per character): the
     record of this character's one-time copy from MTF or WTF, not a setting.
   `refresh` is `DSU.ApplyProfile`: the lock from the Toolkit,

@@ -24,6 +24,12 @@ out of the runtime release ZIP; the TOC uses a built-in client icon
 
 ## Screenshots
 
+- `screenshots/priest-shield-cover.png` (2026-12-08, the featured image on
+  CurseForge; Dyre's Priest on WoW: Forever, converted from his WebP to PNG
+  with the Windows image codecs, 796 x 900): a fresh Power Word: Shield as
+  the full white crescent beside the character, 48 left to absorb, its icon
+  under the number, inside the game's gold shield effect; top right, the
+  lockout timers frame with Weakened Soul at 8 s for "You".
 - `screenshots/shield-display.png`: the shield display with its crescents,
   absorb amount, and shield icons (captured by the author on the Forever beta
   client with Mage Tools Forever, which draws the same display).
@@ -32,6 +38,16 @@ out of the runtime release ZIP; the TOC uses a built-in client icon
   above, and the Voidwalker at 0%. Cropped to drop Decursive's bar at the
   left, which also cuts the tip of the Voidwalker's horn. Also in Warlock
   Tools Forever's gallery.
+- `screenshots/priest-power-word-shield.png` (2026-12-08, Dyre's new
+  Priest on WoW: Forever, fighting a Timberling, converted from his WebP to
+  PNG with the Windows image codecs): Power Word: Shield as the white
+  crescent beside the character, drained to its lower segments with 11 left
+  to absorb, its icon under the number, inside the game's gold shield
+  effect; above, the lockout timers frame with Weakened Soul at 7 s for
+  "You" only. Taken with Shield.lua version 17. It replaced the first shot
+  of the day, which showed the player twice (as "You" and as a group row),
+  the bug version 17 fixed. Dyre's Threat and Combat Tools' range bar and
+  the game's "Absorb" text are in the shot too.
 
 Retake a screenshot when the feature it shows changes visibly.
 

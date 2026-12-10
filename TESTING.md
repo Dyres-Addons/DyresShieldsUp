@@ -163,6 +163,16 @@ carry over:
       top line with their name, and yours moves to a row. A hostile target
       (an enemy Paladin's Forbearance) shows nothing. "Also on your target"
       off keeps you on top; "Group members" off hides the rows.
+- [ ] Power Word: Shield on yourself by name (target yourself, or solo), in
+      and out of a party or raid: only the "You" line shows Weakened Soul,
+      never a row with your own name; `/dsu debug_shield` lists one timer for
+      you.
+- [ ] Default places: a character with no DSU save shows the ring below and
+      right of the character and the lockout timers right of it, on the
+      center line. A character that had DSU before, and never dragged them,
+      keeps the ring a little right of the character and the timers left of
+      it. `/dsu reset` moves both to the new places, and they stay there after
+      `/reload`.
 - [ ] On a Warrior with another Priest's shield, the frame never shows, and
       the three lockout rows and Timer size are greyed. `/dsu debug_shield`
       prints the `lockout known=`, `lockout frame`, and `lockout timer`

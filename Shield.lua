@@ -65,7 +65,7 @@ local addonName, ns = ...
 -- other copy says which AddOn shows it. Version 1 copies elect among every
 -- registered copy, so a version 1 copy stands down for any newer one.
 
-local VERSION = 16
+local VERSION = 17
 local REGISTRY_NAME = "ShieldForeverRegistry"
 
 local ARC_TEXTURE = "Interface\\AddOns\\" .. addonName .. "\\Textures\\ShieldArc"
@@ -82,9 +82,10 @@ local ARC_SIZE = 160
 local OUTER_SPAN = 118 / 128
 local INNER_SPAN = 94 / 128
 local INNERMOST_SPAN = 70 / 128
--- The crescent sits in the right part of the square texture, so the frame
--- centered a little right of your character puts it beside you.
-local DEFAULT_POINT = {"CENTER", "CENTER", 20, -20}
+-- Right of and below your character (v17; Dyre, 2026-12-08, his own place on
+-- his Priest: "make these the defaults for new players"). DSU's Core.lua
+-- keeps the old place (20, -20) for a save made before it.
+local DEFAULT_POINT = {"CENTER", "CENTER", 129, -196}
 -- Scale changes smaller than this are none (the client returns floats).
 local SCALE_EPSILON = 0.01
 -- Classic Era and Anniversary (AuraEngine "lua": no engine, nothing secret):
@@ -194,8 +195,9 @@ local LOCKOUT_ROWS = 5
 local LOCKOUT_GAP = 4
 local LOCKOUT_WIDTH = 170
 local LOCKOUT_HEIGHT = LOCKOUT_ICON + LOCKOUT_ROWS * (LOCKOUT_ROW_ICON + LOCKOUT_GAP)
--- Left of your character, across from the ring.
-local LOCKOUT_PLACE = {point = "CENTER", relativePoint = "CENTER", x = -200, y = -20}
+-- Right of your character, on the screen's center line (v17, Dyre's place;
+-- DSU's Core.lua keeps the old place, -200, -20, for an older save).
+local LOCKOUT_PLACE = {point = "CENTER", relativePoint = "CENTER", x = 245, y = 0}
 local LOCKOUT_SELF = "You"
 local LOCKOUT_BIG_FONT = "GameFontNormalHuge"
 local LOCKOUT_LABEL_FONT = "GameFontHighlight"
@@ -748,6 +750,69 @@ local function UnitKey(unit)
     return name, name
 end
 
+-- Version 17 (Dyre, 2026-12-08: his own Priest showed as a group row, "you
+-- shouldn't be in the 'others' list"). On Forever UnitName's second value is
+-- the character's surname, not a realm (Dyre's Toolkit, "Profiles"), so a
+-- unit's key is "First-Last", while UNIT_SPELLCAST_SENT names the same
+-- character "First Last" (the probe below). Names are compared with spaces
+-- and hyphens taken out, and the rules for you are those of Warlock Tools
+-- Forever's whisper check: "First", "First Last", or "First-Last", the first
+-- name UnitName("player")'s; a last name must match UnitName's or
+-- UnitFullName's second value, unless neither gives one. Callers pass only
+-- readable strings: secret names are never compared.
+local function Squash(text)
+    return (text:gsub("[%s%-]", ""))
+end
+
+local function SplitName(name)
+    return name:match("^([^%s%-]+)[%s%-]*(.*)$")
+end
+
+local function IsSelfName(name)
+    if type(name) ~= "string" then
+        return false
+    end
+    local first, rest = SplitName(name)
+    if not first then
+        return false
+    end
+    local mine, surnames, lastName = nil, {}, false
+    for index, read in ipairs({UnitName, UnitFullName}) do
+        if type(read) == "function" then
+            local own, second = read("player")
+            if not IsSecret(own) and type(own) == "string" and own ~= "" then
+                mine = mine or own
+                if not IsSecret(second) and type(second) == "string" and second ~= "" then
+                    surnames[#surnames + 1] = Squash(second)
+                    -- Only on Forever does UnitName("player") give a second
+                    -- value: your last name.
+                    lastName = lastName or index == 1
+                end
+            end
+        end
+    end
+    if first ~= mine then
+        return false
+    end
+    -- A first name alone is you only where names have no last name (Classic
+    -- Era). On Forever another character can share it (Dyre, 2026-12-09:
+    -- "Every character has 2 names"), so CastTarget matches it to one group
+    -- member or your target instead.
+    if rest == "" then
+        return not lastName
+    end
+    if #surnames == 0 then
+        return true
+    end
+    local squashed = Squash(rest)
+    for _, surname in ipairs(surnames) do
+        if squashed == surname then
+            return true
+        end
+    end
+    return false
+end
+
 -- You, then your raid or your party.
 local function GroupUnits()
     local units = {"player"}
@@ -768,9 +833,32 @@ local function GroupUnits()
     return units
 end
 
--- The timers still running, shortest first; ended ones are dropped.
+-- The timers still running, shortest first; ended ones are dropped. A timer
+-- kept under a name a cast gave that turns out to be you (your name was not
+-- readable at the cast) joins yours, the later end kept.
 local function LiveTimers()
     local now, list = GetTime(), {}
+    local mine, short = UnitKey("player")
+    if mine then
+        -- Collected first: a table must not gain keys while pairs walks it.
+        local strays = {}
+        for key, timer in pairs(shield.timers) do
+            if timer.named and timer.person ~= mine and IsSelfName(timer.person) then
+                strays[key] = timer
+            end
+        end
+        for key, timer in pairs(strays) do
+            shield.timers[key] = nil
+            do
+                local ownKey = mine .. ":" .. timer.lockout.key
+                local own = shield.timers[ownKey]
+                if not own or own.ends < timer.ends then
+                    timer.person, timer.short, timer.named = mine, short, nil
+                    shield.timers[ownKey] = timer
+                end
+            end
+        end
+    end
     for key, timer in pairs(shield.timers) do
         if timer.ends > now then
             list[#list + 1] = timer
@@ -1023,13 +1111,14 @@ local function TimerKey(person, lockout)
     return person .. ":" .. lockout.key
 end
 
-local function SetTimer(person, short, lockout, ends, duration)
+-- named: the person is a name a cast gave, matched to no unit.
+local function SetTimer(person, short, lockout, ends, duration, named)
     local timer = shield.timers[TimerKey(person, lockout)]
     if timer and timer.ends == ends and timer.duration == duration then
         return
     end
     shield.timers[TimerKey(person, lockout)] = {person = person, short = short, lockout = lockout, ends = ends,
-        duration = duration}
+        duration = duration, named = named or nil}
     ScheduleRefresh(ends - GetTime())
 end
 
@@ -1157,22 +1246,37 @@ local function OnCastSent(target, castGUID, spellID)
     shield.pendingBySpell[spellID] = kept
 end
 
--- The person a cast went to: no name is you. A name matches your group's
--- members and your target by their full name or their short one; anyone else
--- keeps the name as the client gave it.
+-- The person a cast went to: no name, or any name that means you (see
+-- IsSelfName), is you. A full name matches your group's members and your
+-- target by their key, spaces and hyphens aside; a first name alone matches
+-- only when one person has it, so two people never share a timer. Anyone
+-- else keeps the name as the client gave it (the third value says so).
 local function CastTarget(name)
-    if name == "" then
+    if name == "" or IsSelfName(name) then
         return UnitKey("player")
+    end
+    local first, rest = SplitName(name)
+    if not first then
+        return name, name, true
     end
     local units = GroupUnits()
     units[#units + 1] = "target"
+    local found, foundShort, count = nil, nil, 0
     for _, unit in ipairs(units) do
         local key, short = UnitKey(unit)
-        if key and (key == name or short == name) then
-            return key, short
+        if key then
+            if key == name or rest ~= "" and Squash(key) == Squash(name) then
+                return key, short
+            end
+            if rest == "" and short == name and key ~= found then
+                found, foundShort, count = key, short, count + 1
+            end
         end
     end
-    return name, name:match("^[^%-]+") or name
+    if count == 1 then
+        return found, foundShort
+    end
+    return name, first, true
 end
 
 -- A cast that put a lockout on someone (UNIT_SPELLCAST_SUCCEEDED, the same
@@ -1201,7 +1305,7 @@ local function OnLockoutCast(castGUID, spellID)
     if target == nil or target == UNKNOWN_TARGET then
         return
     end
-    local person, short = CastTarget(target)
+    local person, short, named = CastTarget(target)
     if not person then
         return
     end
@@ -1209,7 +1313,7 @@ local function OnLockoutCast(castGUID, spellID)
     local ends = GetTime() + length
     local kept = shield.timers[TimerKey(person, lockout)]
     if not (kept and kept.ends >= ends - CAST_SLACK) then
-        SetTimer(person, short, lockout, ends, length)
+        SetTimer(person, short, lockout, ends, length, named)
     end
     RefreshLockouts()
 end
@@ -2004,7 +2108,7 @@ local function ReportLockouts(Report)
         Describe(x), Describe(y), topShown and Describe(topLabel) or "none", rows))
     local now = GetTime()
     for _, timer in ipairs(LiveTimers()) do
-        Report(string.format("lockout timer %s %s left=%.1fs of %ss", timer.short, timer.lockout.key,
+        Report(string.format("lockout timer %s %s left=%.1fs of %ss", timer.person, timer.lockout.key,
             timer.ends - now, tostring(timer.duration)))
     end
 end

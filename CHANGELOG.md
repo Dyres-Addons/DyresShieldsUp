@@ -4,6 +4,16 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.9.1
+### Fixes
+
+- Shielding yourself no longer puts you in the group list too. Your own Weakened Soul or Forbearance shows only once, on the "You" line, and the rows below are just for other people. A group member you shield also gets one row now, not two. I caught this on my own Priest.
+- A group member who shares your first name no longer counts as you for the lockout timers. Names now always use both the first and last name.
+
+### Other changes
+
+- New players now start with the shield and the lockout timers just right of their character, where I keep them on my own Priest. If you already play with Dyre's Shields Up, nothing moves. `/dsu reset` puts them in the new spots if you want to try them.
+
 ## 1.9.0
 ### Features
 

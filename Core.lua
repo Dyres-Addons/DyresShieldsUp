@@ -32,6 +32,20 @@ local WIDGET_NAME = "Shields"
 local LOCKOUT_WIDGET_KEY = "lockouts"
 local LOCKOUT_WIDGET_NAME = "Lockout timers"
 local LOCKOUT_KEYS = {position = "lockoutPosition", scale = "lockoutScale"}
+-- The default places before Shield.lua v17 moved them right of your
+-- character (Dyre, 2026-12-08: "make these the defaults for new players").
+-- The toolkit saves a place only when you drag, so a save made before then
+-- with no place would move to the new default. SanitizeDB writes these old
+-- places into such a save once (placesKept), as DDT 1.10.0 keeps its old
+-- look; a new save gets the new places, and "Reset position" uses them too.
+DSU.OLD_PLACES = {
+    position = {point = "CENTER", relativePoint = "CENTER", x = 20, y = -20},
+    lockoutPosition = {point = "CENTER", relativePoint = "CENTER", x = -200, y = -20},
+}
+
+local function CopyPlace(place)
+    return {point = place.point, relativePoint = place.relativePoint, x = place.x, y = place.y}
+end
 -- Mage Tools Forever and Warlock Tools Forever drew this display before DSU
 -- drew it for everyone (author-approved, 1.2.0): a character's first DSU login
 -- copies its class's AddOn's shield settings once, so no layout resets. By
@@ -117,8 +131,15 @@ end
 -- defaults, its lock included.
 function DSU.SanitizeDB(db)
     db = type(db) == "table" and db or {}
+    local oldSave = type(db.shield) == "table"
     if DSU.ShieldDisplay then
         db.shield = DSU.ShieldDisplay.Sanitize(db.shield)
+        if not db.placesKept and oldSave then
+            for key, place in pairs(DSU.OLD_PLACES) do
+                db.shield[key] = db.shield[key] or CopyPlace(place)
+            end
+        end
+        db.placesKept = true
     end
     if type(db.migratedFrom) ~= "string" then
         db.migratedFrom = nil
@@ -147,6 +168,8 @@ function DSU.CopyShieldSettings()
     for _, key in ipairs(COPIED_KEYS) do
         copy[key] = shield[key]
     end
+    -- That AddOn drew the ring at the old default place until you dragged it.
+    copy.position = copy.position or CopyPlace(DSU.OLD_PLACES.position)
     -- Sanitize builds new tables, the position too, so the source stays as it is.
     DSU.db.shield = DSU.ShieldDisplay.Sanitize(copy)
     DSU.db.migratedFrom = source.addon

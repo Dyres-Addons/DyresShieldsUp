@@ -27,12 +27,16 @@ A crescent beside your character that shows how much shield you have left, for a
 ## Screenshots
 
 Upload the PNG files in the project's Images (Media) tab, each with its title
-and caption. CurseForge's support pages state no format for these images
-(only the logo must be a PNG), so use the PNGs.
+and caption. Mark the first as featured, and feature it before any other
+image: the first featured image is the project's cover. CurseForge's support
+pages state no format for these images (only the logo must be a PNG), so use
+the PNGs.
 
 | File | Title | Caption |
 | --- | --- | --- |
+| artwork/screenshots/priest-shield-cover.png | Shields up | A fresh Power Word: Shield: the full white crescent beside you, 48 left to absorb, and the Weakened Soul timer at the top. |
 | artwork/screenshots/shield-display.png | The shield display | The shield display: your remaining absorb, with an icon for each shield that is up. |
+| artwork/screenshots/priest-power-word-shield.png | Power Word: Shield | A Priest's Power Word: Shield shows as a white crescent beside you. In a fight it drains with each hit, and the number under it counts down to show what it can still absorb. The Weakened Soul timer shows when you can shield yourself again. |
 | artwork/screenshots/sacrifice-shield.png | Sacrifice | A Warlock's Voidwalker Sacrifice shows as a purple crescent beside you, with the amount it can still absorb and its icon above. |
 
 ## Description
