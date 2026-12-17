@@ -135,6 +135,23 @@ carry over:
       the crescent's foot. Text size and Icon size change only the number and
       only the icons. Each gold mark sits at 100%, and Reset size puts all
       three back. Sizes and place are kept after `/reload`.
+- [ ] "Crescent side" (Forever and Classic Era): Right looks as before the
+      update. Left moves the display to the same spot across the screen and
+      curves like "(". Both shows "(" and ")", with one number and one icon
+      row in the middle. Unlocked, all three crescents show on each side
+      shown, inside one outline.
+- [ ] With Both, an absorb shield, Mana Shield, and a bubble drain from the
+      top down at the same pace on each side, in the same colors, and both
+      sides end together. On Forever the timed ones are two of the game's own
+      aura containers.
+- [ ] Change the side in combat with an absorb and a timed shield up: each
+      side shows the right amount at once, with no error and no "blocked"
+      message.
+- [ ] Sides and places: drag Right, Left, and Both to different places, then
+      switch between them, change Display size, and `/reload`. Each place
+      comes back. With Both, Display size changes each crescent around its
+      own center and the gap stays open at 50% and 150%. `/dsu reset` uses
+      the default place of the side shown.
 - [ ] "Show shield icons" off hides the icon row under the number, in and
       out of combat, with no gap, and the unlocked sample's icons too; Icon
       size greys the moment it is clicked, on DSU's page and on MTF's and

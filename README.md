@@ -42,6 +42,10 @@ shield is used up.
   Sounds**, which the CurseForge app installs with DSU; otherwise get it from
   CurseForge or github.com/Dyres-Addons/DyresSounds. Without it, DSU works but
   plays no sound.
+- **Crescent side** puts the crescents on the right of your character (the
+  default), on the left, or on both sides at once. With both, the number and
+  the icons show once, in the middle, and the pair moves as one. Each choice
+  remembers where you dragged it.
 - While a Paladin's Seal of Fury is up, tiny absorbs (under 25 points or 5%
   of your health, whichever is larger) never show, so its small shield on
   every melee hit doesn't flash the display. Any other time every shield

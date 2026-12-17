@@ -414,6 +414,7 @@ local function fixture(options)
             self.fill = self.fill or widget("Texture", nil, self)
             return self.fill
         end
+        function object:SetOrientation(value) self.orientation = value end
         function object:SetClipsChildren(value) self.clips = value end
         function object:EnableMouse(value) self.mouse = value == true end
         function object:SetAlpha(value) self.alpha = value end
@@ -717,7 +718,7 @@ test("texture paths follow the AddOn's folder", function()
     contains(source, 'local ARC_TEXTURE = "Interface\\\\AddOns\\\\" .. addonName .. "\\\\Textures\\\\ShieldArc"')
     local state = fixture()
     state.cast(POWER_WORD_SHIELD)
-    equal(state.ring().bar.statusBarTexture, "Interface\\AddOns\\DyresShieldsUp\\Textures\\ShieldArc")
+    equal(state.ring().halves[1].bar.statusBarTexture, "Interface\\AddOns\\DyresShieldsUp\\Textures\\ShieldArc")
 end)
 test("login prints the banner from the TOC and the ready hint", function()
     local state = fixture()
@@ -844,11 +845,11 @@ test("a Priest's own Power Word: Shield shows the live absorb in its color", fun
     equal(ring.shown, false, "other spells do nothing")
     state.cast(POWER_WORD_SHIELD)
     equal(ring.shown, true)
-    equal(ring.bar.value, state.absorb, "the secret absorb, passed on unread")
-    equal(ring.bar.maxValue, state.absorb, "measured against the shield's size as it landed")
+    equal(ring.halves[1].bar.value, state.absorb, "the secret absorb, passed on unread")
+    equal(ring.halves[1].bar.maxValue, state.absorb, "measured against the shield's size as it landed")
     equal(ring.text.text.abbreviated, state.absorb)
     equal(ring.visible.alpha, state.absorb, "the ring's opacity is the absorb, so it drops at zero")
-    equal(ring.bar.barColor[3], 0.85, "Power Word: Shield white")
+    equal(ring.halves[1].bar.barColor[3], 0.85, "Power Word: Shield white")
     state.now = state.now + 31
     state.runTimers()
     equal(ring.shown, false, "hidden when the shield ends")
@@ -862,13 +863,13 @@ test("a Priest's icon row holds Power Word: Shield and Blessing of Protection", 
     equal(ring.icons.slots[2].key, "blessingofprotection")
     equal(ring.iconButtons.blessingofprotection.display.icon ~= nil, true, "an icon in the icon row")
     equal(ring.icons.parent, ring.iconHolder, "the icons are the icon row's size")
-    equal(#ring.crescents.slots, 1, "the timed crescent is a slot of its own")
-    local bubble = ring.crescents.slots[1]
+    equal(#ring.halves[1].crescents.slots, 1, "the timed crescent is a slot of its own")
+    local bubble = ring.halves[1].crescents.slots[1]
     equal(bubble.key, "blessingofprotection")
     equal(bubble.button.display.barOptions.direction, 1, "a bubble drains with time")
     contains(bubble.button.display.bar.statusBarTexture, "ShieldArcInnermost")
     equal(bubble.button.display.icon, nil, "no icon there")
-    equal(ring.crescents.parent, ring, "the crescents' size")
+    equal(ring.halves[1].crescents.parent, ring.halves[1].anchor, "the crescents' size")
 end)
 test("each class's row holds its own shields first, then the shared ones", function()
     local rows = {WARRIOR = {"powerwordshield", "blessingofprotection"},
@@ -892,12 +893,12 @@ test("a shield another player puts on you shows, also after a reload", function(
     local state = fixture({class = "WARRIOR"})
     state.emit("UNIT_ABSORB_AMOUNT_CHANGED", "player")
     equal(state.ring().shown, true, "an absorb it cannot name, in the neutral color")
-    equal(state.ring().bar.barColor[2], 0.85)
+    equal(state.ring().halves[1].bar.barColor[2], 0.85)
     local reloaded = fixture({class = "WARRIOR"})
     reloaded.buffs["Power Word: Shield"] = {name = "Power Word: Shield", expirationTime = reloaded.now + 25}
     reloaded.emit("PLAYER_ENTERING_WORLD")
     equal(reloaded.ring().shown, true)
-    equal(reloaded.ring().bar.barColor[3], 0.85, "Power Word: Shield white")
+    equal(reloaded.ring().halves[1].bar.barColor[3], 0.85, "Power Word: Shield white")
 end)
 test("a shield stays shown until its buff ends, never cut short by the cast's own time", function()
     -- The buff read before the cast event, lasting longer than the table's 30 s.
@@ -923,16 +924,18 @@ end)
 test("every crescent is centered on the ring, also the outer one inside the taller clip", function()
     local ring = fixture({class = "PALADIN"}).ring()
     local bubble
-    for _, slot in ipairs(ring.crescents.slots) do
+    for _, slot in ipairs(ring.halves[1].crescents.slots) do
         if slot.key == "blessingofprotection" then bubble = slot.button.display.bar end
     end
-    for name, region in pairs({background = ring.background, bar = ring.bar, bubble = bubble}) do
+    for name, region in pairs({background = ring.halves[1].background, bar = ring.halves[1].bar, bubble = bubble}) do
         local top, bottom = region.points[1], region.points[2]
-        equal(top[2], ring, name .. " anchored to the ring, not its parent")
-        equal(bottom[2], ring, name .. " anchored to the ring, not its parent")
+        equal(top[2], ring.halves[1].anchor, name .. " anchored to the ring, not its parent")
+        equal(bottom[2], ring.halves[1].anchor, name .. " anchored to the ring, not its parent")
         equal(top[5], -bottom[5], name .. " is as far from the top as from the bottom")
     end
-    equal(ring.bar.points[2][5], 160 * (1 - 118 / 128) / 2)
+    local half = ring.halves[1].anchor.points[1]
+    equal(half[1] == "CENTER" and half[2] == ring and half[4] == 0 and half[5] == 0, true, "the half is the ring's")
+    equal(ring.halves[1].bar.points[2][5], 160 * (1 - 118 / 128) / 2)
     equal(bubble.points[2][5], 160 * (1 - 70 / 128) / 2)
 end)
 test("with Seal of Fury up a tiny absorb stays hidden: a gate bar ending at the minimum clips the ring", function()
@@ -948,8 +951,8 @@ test("with Seal of Fury up a tiny absorb stays hidden: a gate bar ending at the 
     equal(ring.gated.clips, true)
     local corner = ring.gated.points[2]
     equal(corner[2], ring.gate:GetStatusBarTexture(), "the clipping frame ends where the gate's fill ends")
-    equal(ring.bar.parent, ring.gated)
-    equal(ring.background.parent, ring.gated)
+    equal(ring.halves[1].bar.parent.parent, ring.gated)
+    equal(ring.halves[1].background.parent.parent, ring.gated)
     equal(ring.gated.parent, ring.visible, "the opacity still follows the absorb")
     -- The number, at its own size, has a gate of its own.
     equal(ring.textGate.value, state.absorb)
@@ -1167,7 +1170,7 @@ test("/dsu unlock shows the sample and outline to drag; /dsu lock locks every Dy
     equal(ring.shown, true)
     equal(ring.mouse, true)
     equal(ring.text.text, 1234, "a sample number, no \"drag me\"")
-    equal(ring.sample.shown, true)
+    equal(ring.halves[1].sample.shown, true)
     equal(ring.dyre.mover.shown, true, "the toolkit's gold outline")
     -- The outline's label: the AddOn's short form and "Shields" (2.20.0), or
     -- an older toolkit's prefix and the hint; never the move instructions.
@@ -1211,7 +1214,7 @@ test("/dsu debug_shield runs every step", function()
     state.clear()
     state.slash("debug_shield")
     local text = table.concat(state.messages, "|")
-    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v17 (running)")
+    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v18 (running)")
     contains(text, "minimumAbsorb=75")
     contains(text, "the absorb total shows above your character")
     equal(text:find("failed", 1, true), nil, "every debug step ran")
@@ -1269,7 +1272,7 @@ test("the crescents grow; the number and the icons keep their own sizes", functi
     equal(math.abs(ring.text:GetEffectiveScale() - 1) < 1e-9, true, "the number stays its size")
     equal(math.abs(ring.iconButtons.icebarrier:GetEffectiveScale() - 1) < 1e-9, true, "the icons stay their size")
     local timed
-    for _, slot in ipairs(ring.crescents.slots) do
+    for _, slot in ipairs(ring.halves[1].crescents.slots) do
         if slot.key == "manashield" then timed = slot.button end
     end
     equal(timed:GetEffectiveScale(), 1.5, "Mana Shield's crescent grows with the outer one")
@@ -1393,10 +1396,10 @@ test("on Classic the icon row and timed crescents come from plain aura reads", f
     local state = fixture({class = "MAGE", classic = true})
     local ring = state.ring()
     equal(ring.icons.kind, "Frame", "the plain-Lua container, not the engine's")
-    equal(ring.crescents.kind, "Frame")
+    equal(ring.halves[1].crescents.kind, "Frame")
     local iceBarrier = slotButton(ring.icons, "icebarrier")
     local manaIcon = slotButton(ring.icons, "manashield")
-    local manaCrescent = slotButton(ring.crescents, "manashield")
+    local manaCrescent = slotButton(ring.halves[1].crescents, "manashield")
     equal(iceBarrier.shown, false)
     equal(manaCrescent.shown, false)
     classicAura(state, ICE_BARRIER, 60)
@@ -1420,7 +1423,7 @@ test("a Mage's Ice Block is a bubble: the innermost crescent in pale ice, draini
     local state = fixture({class = "MAGE", classic = true})
     local ring = state.ring()
     local icon = slotButton(ring.icons, "iceblock")
-    local bubble = slotButton(ring.crescents, "iceblock")
+    local bubble = slotButton(ring.halves[1].crescents, "iceblock")
     equal(bubble.shown, false)
     contains(bubble.display.bar.statusBarTexture, "ShieldArcInnermost")
     classicAura(state, 11958, 10)
@@ -1431,12 +1434,12 @@ test("a Mage's Ice Block is a bubble: the innermost crescent in pale ice, draini
     equal(bubble.shown, true, "the innermost crescent, also in combat")
     equal(bubble.display.bar.maxValue, 10)
     equal(bubble.display.bar.value, 10, "full when it lands")
-    equal(slotButton(ring.crescents, "manashield").shown, false, "Mana Shield's crescent stays empty")
+    equal(slotButton(ring.halves[1].crescents, "manashield").shown, false, "Mana Shield's crescent stays empty")
     state.auras = {}
     state.emit("UNIT_AURA", "player")
     equal(bubble.shown, false, "gone the moment the block ends")
     equal(icon.shown, false)
-    equal(#fixture({class = "PRIEST"}).ring().crescents.slots, 1, "only Mages get it")
+    equal(#fixture({class = "PRIEST"}).ring().halves[1].crescents.slots, 1, "only Mages get it")
 end)
 test("on Classic a plain absorb fills the ring with no secret tricks needed", function()
     local state = fixture({class = "PRIEST", classic = true})
@@ -1444,7 +1447,7 @@ test("on Classic a plain absorb fills the ring with no secret tricks needed", fu
     state.cast(POWER_WORD_SHIELD)
     local ring = state.ring()
     equal(ring.shown, true)
-    equal(ring.bar.value, 300)
+    equal(ring.halves[1].bar.value, 300)
     equal(ring.visible.alpha, 300, "the opacity is the absorb, capped at 1 by the client")
     equal(ring.gate.value, 300)
     state.clear()
@@ -1461,17 +1464,17 @@ test("on Classic the amount comes from the shield buff's points when the total i
     state.auras[1].points = {438}
     state.cast(ICE_BARRIER)
     equal(ring.shown, true)
-    equal(ring.bar.shown, true)
-    equal(ring.timeBar.shown, false)
-    equal(ring.bar.value, 438)
-    equal(ring.bar.maxValue, 438, "its size when it landed")
+    equal(ring.halves[1].bar.shown, true)
+    equal(ring.halves[1].timeBar.shown, false)
+    equal(ring.halves[1].bar.value, 438)
+    equal(ring.halves[1].bar.maxValue, 438, "its size when it landed")
     equal(ring.visible.alpha, 438, "visible")
     equal(ring.text.text.abbreviated, 438)
     state.combat = true
     state.auras[1].points = {200}
     state.emit("UNIT_AURA", "player")
-    equal(ring.bar.value, 200, "drawn down, also in combat")
-    equal(ring.bar.maxValue, 438, "against the size it landed with")
+    equal(ring.halves[1].bar.value, 200, "drawn down, also in combat")
+    equal(ring.halves[1].bar.maxValue, 438, "against the size it landed with")
     equal(ring.gate.value, 200)
     state.auras = {}
     state.emit("UNIT_AURA", "player")
@@ -1485,43 +1488,43 @@ test("on Classic with no amount anywhere, the crescent drains with the time left
     state.auras[1].points = {}
     state.cast(25217)
     equal(ring.shown, true)
-    equal(ring.bar.shown, false)
-    equal(ring.timeBar.shown, true, "the time crescent")
+    equal(ring.halves[1].bar.shown, false)
+    equal(ring.halves[1].timeBar.shown, true, "the time crescent")
     equal(ring.visible.alpha, 1)
     equal(ring.text.text, "", "no number")
-    equal(ring.timeBar.timer.duration.length, 30)
-    equal(ring.timeBar.timer.duration.ends, state.now + 30)
-    equal(ring.timeBar.timer.direction, 1, "draining")
-    equal(ring.timeBar.barColor[3], 0.85, "in the shield's color")
-    local timer = ring.timeBar.timer
+    equal(ring.halves[1].timeBar.timer.duration.length, 30)
+    equal(ring.halves[1].timeBar.timer.duration.ends, state.now + 30)
+    equal(ring.halves[1].timeBar.timer.direction, 1, "draining")
+    equal(ring.halves[1].timeBar.barColor[3], 0.85, "in the shield's color")
+    local timer = ring.halves[1].timeBar.timer
     state.emit("UNIT_AURA", "player")
-    equal(ring.timeBar.timer, timer, "set once per shield, not again each refresh")
+    equal(ring.halves[1].timeBar.timer, timer, "set once per shield, not again each refresh")
     local forced = fixture({class = "MAGE", classic = true, classicAmount = "time"})
     classicAura(forced, ICE_BARRIER, 60)
     forced.auras[1].points = {438}
     forced.cast(ICE_BARRIER)
-    equal(forced.ring().timeBar.shown, true, "\"time\" ignores points")
+    equal(forced.ring().halves[1].timeBar.shown, true, "\"time\" ignores points")
 end)
 test("on Classic \"log\" takes a cast's base absorb less what the combat log absorbed", function()
     local state = fixture({classic = true, classicAmount = "log"})
     local ring = state.ring()
     classicAura(state, 592, 30)
     state.cast(592)
-    equal(ring.bar.value, 88, "rank 2's base absorb")
+    equal(ring.halves[1].bar.value, 88, "rank 2's base absorb")
     -- A melee hit: the absorbing spell and the amount are the last fields.
     state.combatLog = {1, "SPELL_ABSORBED", false, "Creature-1", "Wolf", 0, 0, "Player-1", "Me", 0, 0,
         "Player-2", "Priest", 0, 0, 592, "Power Word: Shield", 2, 30}
     state.emit("COMBAT_LOG_EVENT_UNFILTERED")
-    equal(ring.bar.value, 58)
+    equal(ring.halves[1].bar.value, 58)
     -- A spell hit, with a trailing critical flag.
     state.combatLog = {1, "SPELL_ABSORBED", false, "Creature-1", "Wolf", 0, 0, "Player-1", "Me", 0, 0,
         133, "Fireball", 4, "Player-2", "Priest", 0, 0, 592, "Power Word: Shield", 2, 20, false}
     state.emit("COMBAT_LOG_EVENT_UNFILTERED")
-    equal(ring.bar.value, 38)
+    equal(ring.halves[1].bar.value, 38)
     state.combatLog = {1, "SPELL_ABSORBED", false, "Creature-1", "Wolf", 0, 0, "Player-9", "Other", 0, 0,
         "Player-2", "Priest", 0, 0, 592, "Power Word: Shield", 2, 30}
     state.emit("COMBAT_LOG_EVENT_UNFILTERED")
-    equal(ring.bar.value, 38, "someone else's absorb is not yours")
+    equal(ring.halves[1].bar.value, 38, "someone else's absorb is not yours")
     local function listens(fixtureState)
         for _, frame in ipairs(fixtureState.frames) do
             if frame.events.COMBAT_LOG_EVENT_UNFILTERED then return true end
@@ -1539,27 +1542,27 @@ test("on Era (absorb 0, empty points) \"auto\" shows the base absorb less what t
     classicAura(state, 543, 30)
     state.auras[1].points = {}
     state.cast(543)
-    equal(ring.bar.shown, true)
-    equal(ring.bar.value, 165, "Fire Ward rank 1")
+    equal(ring.halves[1].bar.shown, true)
+    equal(ring.halves[1].bar.value, 165, "Fire Ward rank 1")
     equal(ring.text.text.abbreviated, 165)
     state.combatLog = {1, "SPELL_ABSORBED", false, "Creature-1", "Imp", 0, 0, "Player-1", "Me", 0, 0,
         133, "Firebolt", 4, "Player-1", "Me", 0, 0, 543, "Fire Ward", 4, 40, false}
     state.emit("COMBAT_LOG_EVENT_UNFILTERED")
-    equal(ring.bar.value, 125, "a fire hit takes from the ward")
-    equal(ring.bar.maxValue, 165)
+    equal(ring.halves[1].bar.value, 125, "a fire hit takes from the ward")
+    equal(ring.halves[1].bar.maxValue, 165)
     -- A Power Word: Shield another player put on you: no cast of yours, so the buff's rank.
     local priest = fixture({class = "WARRIOR", classic = true})
     classicAura(priest, 592, 30)
     priest.emit("UNIT_AURA", "player")
     equal(priest.ring().shown, true)
-    equal(priest.ring().bar.value, 88, "rank 2 from the buff's spell ID")
+    equal(priest.ring().halves[1].bar.value, 88, "rank 2 from the buff's spell ID")
 end)
 test("Forever keeps the client's secret absorb and never reads the Classic amount", function()
     local state = fixture({class = "MAGE", classicAmount = "log"})
     local ring = state.ring()
     state.cast(ICE_BARRIER)
-    equal(ring.bar.value, state.absorb, "the secret total, unread")
-    equal(ring.timeBar.shown, false)
+    equal(ring.halves[1].bar.value, state.absorb, "the secret total, unread")
+    equal(ring.halves[1].timeBar.shown, false)
     for _, frame in ipairs(state.frames) do
         equal(frame.events.COMBAT_LOG_EVENT_UNFILTERED, nil, "never the combat log on Forever")
     end
@@ -1568,7 +1571,7 @@ test("Forever keeps Blizzard's engine for the icon row", function()
     local ring = fixture({class = "MAGE"}).ring()
     equal(ring.icons.kind, "AuraContainer")
     equal(ring.icons.template, "CustomAuraContainerTemplate")
-    equal(ring.crescents.kind, "AuraContainer")
+    equal(ring.halves[1].crescents.kind, "AuraContainer")
 end)
 
 -- Dyre's Toolkit Profile (Toolkit 2.10.0) ------------------------------------------
@@ -1836,6 +1839,320 @@ test("a first DSU login that copies MTF with no place keeps the ring at the old 
     equal(state.suf.db.shield.lockoutPosition, nil, "MTF had no lockout timers: the new place")
 end)
 
+-- "Crescent side": right, left, or both (a player's request on CurseForge) ----------
+
+local ARCS = "Interface\\AddOns\\DyresShieldsUp\\Textures\\ShieldArc"
+local PAIR = 129
+
+local function near(actual, expected, what)
+    equal(math.abs(actual - expected) < 1e-6, true, (what or "value") .. ": " .. actual .. " for " .. expected)
+end
+
+-- A frame's center from the screen's (the mock's UIParent is 1000 x 800).
+local function centerAt(state, frame, x, y, what)
+    local centerX, centerY = state.absCenter(frame)
+    near(centerX - 500, x, what)
+    near(centerY - 400, y, what)
+end
+
+local function ringAt(state, x, y, what)
+    centerAt(state, state.ring(), x, y, what)
+end
+
+local function choose(state, side)
+    state.settings.DSU_SHIELD_SIDE:SetValue(side)
+end
+
+-- The halves shown, the outer crescent and the parent of the timed ones alike.
+local function shownSides(state)
+    local sides = {}
+    for _, half in ipairs(state.ring().halves) do
+        equal(half.anchor.shown, half.outer.shown, "both parts of a half")
+        if half.anchor.shown then sides[#sides + 1] = half.side end
+    end
+    return table.concat(sides, ",")
+end
+
+-- Drops the ring there through the toolkit's own drag code.
+local function dragRing(state, x, y)
+    local ring = state.ring()
+    local scale = ring:GetEffectiveScale()
+    state.slash("unlock")
+    ring.scripts.OnDragStart(ring)
+    ring:ClearAllPoints()
+    ring:SetPoint("CENTER", state.env.UIParent, "CENTER", x / scale, y / scale)
+    ring.scripts.OnDragStop(ring)
+    state.slash("lock")
+end
+
+test("the crescents are on the right by default, and an update changes nothing", function()
+    local state = fixture({class = "PRIEST"})
+    equal(state.suf.db.shield.side, "right")
+    equal(state.suf.db.shield.places, nil)
+    equal(shownSides(state), "right")
+    local ring = state.ring()
+    equal(ring.width, 160)
+    centerAt(state, ring.halves[1].anchor, 129, -196, "the right half is the whole ring")
+    centerAt(state, ring.foot, 129 + 48, -196 - 80 + 3.2, "the number under the foot on the right")
+    local older = fixture({class = "PRIEST", db = {shield = {position = {point = "CENTER",
+        relativePoint = "BOTTOMLEFT", x = 700, y = 300}}, placesKept = true}})
+    equal(older.suf.db.shield.side, "right")
+    ringAt(older, 200, -100, "an older save stays in place")
+    local broken = fixture({db = {shield = {side = "up", places = {left = {x = "far"}, top = {x = 1, y = 1}}}}})
+    equal(broken.suf.db.shield.side, "right", "repaired")
+    equal(broken.suf.db.shield.places, nil, "repaired")
+end)
+
+test("a test build's mirror switch is read once as the left side, its other place kept", function()
+    local state = fixture({class = "PRIEST", db = {placesKept = true, shield = {mirror = true,
+        position = {point = "CENTER", relativePoint = "CENTER", x = -160, y = 40}, otherPlace = {x = 210, y = -90}}}})
+    local shield = state.suf.db.shield
+    equal(shield.side, "left")
+    equal(shield.mirror, nil)
+    equal(shield.otherPlace, nil)
+    ringAt(state, -160, 40)
+    choose(state, "right")
+    ringAt(state, 210, -90)
+    equal(fixture({db = {shield = {mirror = false}}}).suf.db.shield.side, "right")
+    equal(fixture({db = {shield = {side = "both", mirror = true}}}).suf.db.shield.side, "both", "the new choice wins")
+end)
+
+test("each half has every crescent, track, and timed bar in its own shape, filled from the bottom", function()
+    for _, classic in ipairs({false, true}) do
+        local state = fixture({class = "MAGE", classic = classic or nil})
+        local ring = state.ring()
+        for _, half in ipairs(ring.halves) do
+            local suffix = half.side == "left" and "Left" or ""
+            equal(half.background.texture, ARCS .. suffix)
+            for _, bar in ipairs({half.bar, half.timeBar}) do
+                equal(bar.statusBarTexture, ARCS .. suffix)
+                equal(bar.orientation, "VERTICAL")
+            end
+            equal(half.sample.children[1].texture, ARCS .. "Inner" .. suffix, "the sample's")
+            equal(half.sample.children[2].texture, ARCS .. "Innermost" .. suffix)
+            equal(#half.crescents.slots, 3, "Mana Shield, Ice Block, and Blessing of Protection")
+            for _, entry in ipairs({{"manashield", "Inner"}, {"iceblock", "Innermost"},
+                {"blessingofprotection", "Innermost"}}) do
+                local button = slotButton(half.crescents, entry[1])
+                local bar = button.display.bar
+                equal(button.children[1].texture, ARCS .. entry[2] .. suffix, "its track")
+                equal(bar.statusBarTexture, ARCS .. entry[2] .. suffix)
+                equal(bar.orientation, "VERTICAL")
+                equal(bar.parent, button, "the engine takes only a bar inside its button")
+                equal(bar.points[1][2], half.anchor)
+                equal(table.concat(bar.barColor, ","),
+                    table.concat(slotButton(ring.halves[1].crescents, entry[1]).display.bar.barColor, ","))
+            end
+            equal(half.crescents.slotAfterUnit, nil, "every slot is there before the unit")
+            equal(half.crescents.unit, "player")
+        end
+        choose(state, "left")
+        equal(shownSides(state), "left")
+        centerAt(state, ring.foot, -129 - 48, -272.8, "the number's foot, as far from the other edge")
+    end
+end)
+
+test("on both sides the same shield fills each, and the number and the icons show once, in the middle", function()
+    local state = fixture({class = "PRIEST"})
+    state.cast(POWER_WORD_SHIELD)
+    state.combat = true
+    choose(state, "both")
+    local ring = state.ring()
+    equal(shownSides(state), "right,left")
+    for _, half in ipairs(ring.halves) do
+        equal(half.bar.value, state.absorb, "the secret absorb, passed on unread")
+        equal(half.bar.maxValue, state.absorb)
+        equal(half.bar.barColor[3], 0.85, "Power Word: Shield white")
+        centerAt(state, half.anchor, half.sign * PAIR, -196, "where that side's default is")
+    end
+    centerAt(state, ring.foot, 0, -272.8, "the one number, between the feet")
+    equal(ring.textHolder.points[1][2], ring.foot)
+    equal(ring.iconButtons.powerwordshield.points[1][2], ring.text, "the one icon row hangs from it")
+    equal(ring.gate.points[1][2], ring.halves[2].anchor, "the minimum's clip spans from the left half")
+    equal(ring.gate.points[2][2], ring.halves[1].anchor, "to the right one")
+    -- The sample, on both.
+    state.combat = false
+    state.slash("unlock")
+    for _, half in ipairs(ring.halves) do
+        equal(half.sample.shown, true)
+        equal(half.bar.value, 1)
+    end
+    state.slash("lock")
+    equal(ring.halves[2].sample.shown, false)
+end)
+
+test("on Classic both sides drain Mana Shield and a timed outer crescent alike", function()
+    local state = fixture({class = "MAGE", classic = true, db = {shield = {side = "both"}}})
+    classicAura(state, 1463, 60)
+    state.emit("UNIT_AURA", "player")
+    for _, half in ipairs(state.ring().halves) do
+        local button = slotButton(half.crescents, "manashield")
+        equal(button.shown, true)
+        equal(button.display.bar.value, 60)
+    end
+    local timed = fixture({class = "MAGE", classic = true, classicAmount = "time", db = {shield = {side = "both"}}})
+    timed.cast(ICE_BARRIER)
+    for _, half in ipairs(timed.ring().halves) do
+        equal(half.timeBar.shown, true)
+        equal(half.bar.shown, false)
+        equal(half.timeBar.timer ~= nil or half.timeBar.value ~= nil, true, "its time left")
+    end
+end)
+
+test("each choice keeps its own place, also across a drag, a size change, and a reload", function()
+    local state = fixture({class = "PRIEST"})
+    dragRing(state, 210, -90)
+    choose(state, "left")
+    ringAt(state, -210, -90, "across the screen's middle")
+    dragRing(state, -160, 40)
+    choose(state, "both")
+    ringAt(state, 0, -196, "the pair's default place")
+    dragRing(state, 30, 60)
+    choose(state, "right")
+    ringAt(state, 210, -90, "the right side's place comes back")
+    state.settings[WIDGET_SCALE]:SetValue(150)
+    choose(state, "left")
+    ringAt(state, -160, 40, "the left side's, at the new size")
+    choose(state, "both")
+    ringAt(state, 30, 60, "and the pair's")
+    local again = fixture({class = "PRIEST", db = state.suf.db})
+    equal(shownSides(again), "right,left")
+    ringAt(again, 30, 60, "after a reload")
+    choose(again, "left")
+    ringAt(again, -160, 40)
+    choose(again, "right")
+    ringAt(again, 210, -90)
+end)
+
+test("the pair is one frame: it drags together, and its gap holds at every size", function()
+    local state = fixture({class = "PRIEST"})
+    choose(state, "both")
+    local ring = state.ring()
+    dragRing(state, 40, -20)
+    for _, size in ipairs({100, 50, 150, 100}) do
+        state.settings[WIDGET_SCALE]:SetValue(size)
+        ringAt(state, 40, -20, "the middle stays")
+        for _, half in ipairs(ring.halves) do
+            centerAt(state, half.anchor, 40 + half.sign * PAIR, -20, "each side's center stays, at " .. size)
+        end
+        near(ring.width * ring.scale, 2 * PAIR + 160 * size / 100, "the outline holds the pair")
+        equal(ring.height, 160)
+    end
+    local again = fixture({class = "PRIEST", db = state.suf.db})
+    equal(again.ring().width, 160 + 2 * PAIR, "from the login on")
+    choose(again, "right")
+    equal(again.ring().width, 160, "and back to one side")
+    centerAt(again, again.ring().halves[1].anchor, 129, -196, "the right side's place")
+end)
+
+test("a ring already dragged to the left stays there as Left", function()
+    local state = fixture({class = "PRIEST"})
+    dragRing(state, -180, -60)
+    choose(state, "left")
+    ringAt(state, -180, -60, "already on the left")
+    choose(state, "right")
+    ringAt(state, -180, -60, "back: where it was")
+    -- By way of both, the other single side's place still decides.
+    local byBoth = fixture({class = "PRIEST"})
+    dragRing(byBoth, 210, -90)
+    choose(byBoth, "both")
+    choose(byBoth, "left")
+    ringAt(byBoth, -210, -90)
+    -- A pair from the start has neither: the side's default.
+    local pair = fixture({class = "PRIEST", db = {placesKept = true, shield = {side = "both"}}})
+    ringAt(pair, 0, -196)
+    choose(pair, "left")
+    ringAt(pair, -129, -196)
+end)
+
+test("the older default place and a free-form saved place change sides too", function()
+    local state = fixture({class = "PRIEST", db = {shield = {scale = 150}}})
+    ringAt(state, 30, -30, "20, -20 in the ring's own units")
+    choose(state, "left")
+    ringAt(state, -30, -30)
+    local free = fixture({class = "PRIEST", db = {shield = {position = {point = "CENTER", relativePoint = "LEFT",
+        x = 600, y = 10}}}})
+    choose(free, "left")
+    ringAt(free, -100, 10)
+    choose(free, "right")
+    ringAt(free, 100, 10)
+end)
+
+test("changing sides reads the ring's place from its anchor, never with GetCenter", function()
+    -- GetCenter can make the client lay out Blizzard's frames and taint them.
+    local state = fixture({class = "PRIEST"})
+    local calls = 0
+    for _, frame in ipairs({state.ring(), state.env.UIParent}) do
+        frame.GetCenter = function() calls = calls + 1 end
+    end
+    for _, side in ipairs({"both", "left", "both", "right"}) do choose(state, side) end
+    equal(calls, 0)
+    ringAt(state, 129, -196)
+end)
+
+test("/dsu reset uses the shown side's default place; profile Defaults go back to the right", function()
+    local state = fixture({class = "PRIEST"})
+    dragRing(state, 210, -90)
+    for side, x in pairs({left = -129, both = 0}) do
+        choose(state, side)
+        dragRing(state, 55, 66)
+        state.slash("reset")
+        ringAt(state, x, -196, side)
+        equal(state.suf.db.shield.places, nil)
+        equal(state.suf.db.shield.side, side, "the choice stays")
+    end
+    choose(state, "both")
+    equal(state.toolkitNS.profile:CopyFrom(state.toolkit.PROFILE_DEFAULTS), true)
+    equal(state.suf.db.shield.side, "right")
+    equal(shownSides(state), "right")
+    equal(state.ring().width, 160)
+    ringAt(state, 129, -196, "Defaults")
+    -- A save with a side and no place (hand-edited or imported).
+    ringAt(fixture({class = "PRIEST", db = {shield = {side = "left"}, placesKept = true}}), -129, -196)
+end)
+
+test("the lockout timers stay in place, clear of every side's default place", function()
+    local function clear(state, what)
+        local boxX, boxY = state.absCenter(state.lockFrame())
+        for _, half in ipairs(state.ring().halves) do
+            if half.anchor.shown then
+                local x, y = state.absCenter(half.anchor)
+                equal(math.abs(x - boxX) >= (160 + 170) / 2 or math.abs(y - boxY) >= (160 + 164) / 2, true,
+                    what .. " " .. half.side)
+            end
+        end
+    end
+    for _, case in ipairs({{"new", nil, 245, 0}, {"older", {shield = {}}, -200, -20}}) do
+        local state = fixture({class = "PRIEST", db = case[2]})
+        if case[1] == "older" then state.slash("reset") end
+        state.suf.db.shield.lockoutPosition = {point = "CENTER", relativePoint = "CENTER", x = case[3], y = case[4]}
+        state.toolkit.ReapplyWidgets("DyresShieldsUp")
+        for _, side in ipairs({"right", "left", "both"}) do
+            choose(state, side)
+            clear(state, case[1] .. " " .. side)
+            placedAt(state.lockFrame(), case[3], case[4], "the timers do not move")
+        end
+    end
+end)
+
+test("Crescent side is a dropdown of three that greys with the display", function()
+    local state = fixture({class = "PRIEST"})
+    local row
+    for _, page in pairs(state.categories) do
+        for _, initializer in ipairs(page.initializers) do
+            if initializer.setting.variable == "DSU_SHIELD_SIDE" then row = initializer end
+        end
+    end
+    equal(row ~= nil, true, "its row")
+    local labels = {}
+    for index, choice in ipairs(row.choices()) do labels[index] = choice.value .. "=" .. choice.label end
+    equal(table.concat(labels, ","), "right=Right,left=Left,both=Both")
+    equal(state.settings.DSU_SHIELD_SIDE:GetValue(), "right")
+    equal(row.modifyPredicates[1](), true)
+    state.settings.DSU_SHIELD_ENABLED:SetValue(false)
+    equal(row.modifyPredicates[1](), false)
+end)
+
 -- Hosts of the shared display without widgets (MTF and WTF 1.1.0) ----------------
 
 test("a v9-style host keeps its toolkit drag and save, and a size change keeps the center", function()
@@ -1974,7 +2291,7 @@ test("the kept display size slider has the gold default mark; an older Toolkit g
 end)
 test("a newer copy elsewhere takes over; DSU takes over from an older one", function()
     local newer = fixture({shieldCopies = {{addon = "MageToolsForever", before = true, runs = true,
-        version = 17}}})
+        version = 18}}})
     equal(newer.suf.ShieldDisplay.IsOwner(), false)
     local older = fixture({shieldCopies = {{addon = "WarlockToolsForever", runs = true, version = 2}}})
     equal(older.suf.ShieldDisplay.IsOwner(), true)
@@ -2200,7 +2517,8 @@ test("a host page shows every shield setting, named with the host's prefix", fun
         names[#names + 1] = initializer.setting.name
     end
     equal(table.concat(names, ", "),
-        "Shield display, Show the absorb amount, Sound when a shield ends, Sound, Show shield icons, "
+        "Shield display, Show the absorb amount, Sound when a shield ends, Sound, Crescent side, "
+            .. "Show shield icons, "
             .. "Weakened Soul and Forbearance, Also on your target, Group members, Display size, "
             .. "Text size, Icon size")
     equal(#page.buttons, 1, "Reset size")
@@ -2252,7 +2570,8 @@ test("a host page built before DSU's login has the same rows and writes the save
     for _, initializer in ipairs(page.initializers) do names[#names + 1] = initializer.setting.variable end
     equal(table.concat(names, ","), table.concat({HOST_PREFIX .. "DSU_SHIELD_ENABLED",
         HOST_PREFIX .. "DSU_SHIELD_NUMBER", HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND",
-        HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND_CHOICE", HOST_PREFIX .. "DSU_SHIELD_ICONS",
+        HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND_CHOICE", HOST_PREFIX .. "DSU_SHIELD_SIDE",
+        HOST_PREFIX .. "DSU_SHIELD_ICONS",
         HOST_PREFIX .. "DSU_SHIELD_LOCKOUT", HOST_PREFIX .. "DSU_SHIELD_LOCKOUT_TARGET",
         HOST_PREFIX .. "DSU_SHIELD_LOCKOUT_GROUP", HOST_PREFIX .. WIDGET_SCALE,
         HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_TEXTSCALE", HOST_PREFIX .. "DYRE_DYRESSHIELDSUP_SHIELD_ICONSCALE"},
@@ -2387,7 +2706,7 @@ test("Show shield icons: the unlocked sample follows it", function()
     equal(ring.iconHolder.shown, true)
     state.settings.DSU_SHIELD_ICONS:SetValue(false)
     equal(ring.iconHolder.shown, false, "the sample's icons sit in the hidden row")
-    equal(ring.sample.shown, true, "the rest of the sample stays")
+    equal(ring.halves[1].sample.shown, true, "the rest of the sample stays")
     state.slash("lock")
 end)
 
@@ -2469,8 +2788,8 @@ test("a host's top page gets Shield display alone, and its Shield page the rest,
     equal(drawnRest, "rows")
     local rows = rowsByName(rest)
     equal(rows["Shield display"], nil, "not on the Shield page")
-    equal(#rest.initializers, 10,
-        "the absorb amount, the sound switch and choice, the icons, the three lockout switches, three sizes")
+    equal(#rest.initializers, 11,
+        "the absorb amount, the sound switch and choice, the side, the icons, the three lockout switches, three sizes")
     for _, initializer in ipairs(rest.initializers) do equal(changeable(initializer), true) end
     equal(changeable(rest.buttons[1]), true)
     -- Turned off on the top page: every row on the Shield page is greyed.
@@ -2951,9 +3270,9 @@ test("Templar's Bulwark: a Paladin's absorb shield, in steel, and its cast start
     state.emit("PLAYER_REGEN_DISABLED")
     state.castOn(TEMPLARS_BULWARK, nil)
     equal(ring.shown, true)
-    equal(ring.bar.barColor[1], 0.72)
-    equal(ring.bar.barColor[3], 0.92)
-    equal(ring.timeBar.shown, false, "an absorb, not a timed bubble")
+    equal(ring.halves[1].bar.barColor[1], 0.72)
+    equal(ring.halves[1].bar.barColor[3], 0.92)
+    equal(ring.halves[1].timeBar.shown, false, "an absorb, not a timed bubble")
     equal(box.top.label.text, "You", "Forbearance from the cast")
     equal(box.top.cooldown.length, 60)
     -- Out of combat the buff ends; Forbearance stays.

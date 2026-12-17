@@ -259,12 +259,16 @@ class ReleaseTests(unittest.TestCase):
 
     def test_package_ships_the_shield_arc(self):
         self.assertEqual(builder.MEDIA_FILES, ("Textures/ShieldArc.tga", "Textures/ShieldArcInner.tga",
-                                               "Textures/ShieldArcInnermost.tga"))
+                                               "Textures/ShieldArcInnermost.tga", "Textures/ShieldArcLeft.tga",
+                                               "Textures/ShieldArcInnerLeft.tga",
+                                               "Textures/ShieldArcInnermostLeft.tga"))
         path, _ = self.build()
         with zipfile.ZipFile(path) as archive:
             self.assertIn("DyresShieldsUp/Textures/ShieldArc.tga", archive.namelist())
             self.assertIn("DyresShieldsUp/Textures/ShieldArcInner.tga", archive.namelist())
             self.assertIn("DyresShieldsUp/Textures/ShieldArcInnermost.tga", archive.namelist())
+            for name in builder.MEDIA_FILES:
+                self.assertIn("DyresShieldsUp/" + name, archive.namelist())
             # The 1.4.x proc arcs moved to Dyre's Buff Reminders (1.5.0).
             self.assertFalse(any("ArcaneArc" in name for name in archive.namelist()))
             self.assertFalse(any("/Sounds/" in name for name in archive.namelist()),
@@ -276,7 +280,15 @@ class ReleaseTests(unittest.TestCase):
         arc = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(arc)
         for name in arc.CRESCENTS:
-            self.assertEqual((ROOT / "Textures" / name).read_bytes(), arc.build(name), name)
+            plain = (ROOT / "Textures" / name).read_bytes()
+            mirrored = (ROOT / "Textures" / arc.left(name)).read_bytes()
+            self.assertEqual(plain, arc.build(name), name)
+            # Each row of pixels reversed, the same header and heights.
+            self.assertEqual(mirrored[:18], plain[:18], name)
+            row = arc.SIZE * 4
+            for start in range(18, len(plain), row):
+                pixels = [plain[at:at + 4] for at in range(start, start + row, 4)]
+                self.assertEqual(mirrored[start:start + row], b"".join(reversed(pixels)), name)
 
     def test_shield_lua_draws_each_crescent_at_its_height(self):
         spec = importlib.util.spec_from_file_location("build_arc", ROOT / "scripts" / "build_arc.py")

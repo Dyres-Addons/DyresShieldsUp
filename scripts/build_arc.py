@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build the shield display's segmented crescents.
+"""Build the shield display's segmented crescents, and a mirror image of each.
 
 Textures/ShieldArc.tga is the outer crescent (the absorb total);
 Textures/ShieldArcInner.tga is a thinner one nested inside it (Mana Shield,
@@ -12,7 +12,8 @@ after NaN Shield. A StatusBar fills its whole height, so each crescent is
 stretched to span its texture from top to bottom, and the display draws it
 at the crescent's own height (span in Shield.lua): a bar then empties
 exactly when its value reaches 0, not a segment early. All share one center,
-so they line up when drawn that way. Python 3 standard library only; the
+so they line up when drawn that way. Each NameLeft.tga is the same crescent
+with every row of pixels reversed, for the mirrored display. Python 3 standard library only; the
 output is byte-for-byte deterministic.
 """
 
@@ -69,13 +70,18 @@ def coverage(x, y, shape):
     return hits / (SUPERSAMPLE * SUPERSAMPLE)
 
 
-def build(name="ShieldArc.tga"):
+def left(name):
+    """The file name of a crescent's mirror image: Shield.lua's MIRROR_SUFFIX."""
+    return name.replace(".tga", "Left.tga")
+
+
+def build(name="ShieldArc.tga", mirrored=False):
     shape = CRESCENTS[name]
     header = bytes((0, 0, 2)) + bytes(9) + SIZE.to_bytes(2, "little") + SIZE.to_bytes(2, "little") \
         + bytes((32, 0x28))
     pixels = bytearray()
     for y in range(SIZE):
-        for x in range(SIZE):
+        for x in reversed(range(SIZE)) if mirrored else range(SIZE):
             alpha = round(coverage(x, y, shape) * 255)
             # BGRA: white, so the display's vertex color sets the tint.
             pixels += bytes((255, 255, 255, alpha))
@@ -89,6 +95,7 @@ def main():
     args.output_dir.mkdir(parents=True, exist_ok=True)
     for name in CRESCENTS:
         (args.output_dir / name).write_bytes(build(name))
+        (args.output_dir / left(name)).write_bytes(build(name, mirrored=True))
 
 
 if __name__ == "__main__":

@@ -28,6 +28,7 @@ local SIZE_TOOLTIPS = {
     textScale = "How big the absorb number is.",
     iconScale = "How big the icons under the number are.",
 }
+local SIDE_LABELS = {right = "Right", left = "Left", both = "Both"}
 local RESET_TOOLTIP = "Puts the crescents, the number, and the icons back to their normal size."
 local LOCKOUT_SIZE_LABEL = "Timer size"
 -- The toolkit's names for the ring widget's size settings (Widgets.lua
@@ -282,6 +283,17 @@ local function BuildShieldSection(page, layout, ctx)
     if type(dropdown.SetParentInitializer) == "function" then
         dropdown:SetParentInitializer(soundSwitch, function() return DSU.db.shield.breakSound end)
     end
+    -- A player's request on CurseForge; three choices (Dyre, 2026-12-16).
+    local side = Proxy(page, V("DSU_SHIELD_SIDE"), Settings.VarType.String, "Crescent side", display.DEFAULT_SIDE,
+        function() return DSU.db.shield.side end,
+        function(value) DSU.SetSide(value) end)
+    GreyUnlessOwner(Settings.CreateDropdown(page, side, function()
+        local choices = Settings.CreateControlTextContainer()
+        for _, key in ipairs(display.SIDES) do
+            choices:Add(key, SIDE_LABELS[key])
+        end
+        return choices:GetData()
+    end, "Which side of your character the crescents are on." .. note), display, UNDER_DISPLAY, watchDisplay)
     -- Right above the sizes, so it sits by Icon size (a CurseForge player's
     -- request; Dyre, 2026-11-28: "I agree with this one").
     GreyUnlessOwner(Flag(page, V("DSU_SHIELD_ICONS"), "Show shield icons", "icons", true,

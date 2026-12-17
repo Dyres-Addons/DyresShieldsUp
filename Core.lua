@@ -46,6 +46,17 @@ DSU.OLD_PLACES = {
 local function CopyPlace(place)
     return {point = place.point, relativePoint = place.relativePoint, x = place.x, y = place.y}
 end
+
+-- The ring's default place on each side, in its own units: the toolkit's is the
+-- right side's, the left mirrors it, and both sides have the screen's middle
+-- between them.
+local SIDE_SIGNS = {right = 1, left = -1, both = 0}
+
+local function SideDefault(side)
+    local place = CopyPlace(DSU.ShieldDisplay.DEFAULT_PLACE)
+    place.x = place.x * SIDE_SIGNS[side]
+    return place
+end
 -- Mage Tools Forever and Warlock Tools Forever drew this display before DSU
 -- drew it for everyone (author-approved, 1.2.0): a character's first DSU login
 -- copies its class's AddOn's shield settings once, so no layout resets. By
@@ -140,6 +151,9 @@ function DSU.SanitizeDB(db)
             end
         end
         db.placesKept = true
+        if db.shield.side ~= "right" and not db.shield.position then
+            db.shield.position = SideDefault(db.shield.side)
+        end
     end
     if type(db.migratedFrom) ~= "string" then
         db.migratedFrom = nil
@@ -253,6 +267,8 @@ local function AdoptRing(frame)
         store = DSU.db.shield,
         width = display.SIZE,
         height = display.SIZE,
+        -- Wider with a side on each end, so one outline holds the pair.
+        measure = function() return display.FrameWidth(DSU.db.shield), display.SIZE end,
         point = display.DEFAULT_PLACE,
         -- The crescents' size, then the number's and the icon row's, which
         -- the display keeps apart from it (author-approved).
@@ -266,8 +282,82 @@ local function AdoptRing(frame)
     })
 end
 
+-- Puts the ring's center at an offset from the screen's, in UIParent units, and
+-- saves it as the toolkit does. The widget takes a new place from its store only
+-- at creation and in ReapplyWidgets, which also sets up the lockout timers
+-- again, so the ring (a plain frame, also in combat) is moved here.
+local function MoveRing(x, y)
+    local ring = DSU.shieldWidget
+    local scale = ring:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local place = {point = "CENTER", relativePoint = "BOTTOMLEFT", x = (UIParent:GetWidth() / 2 + x) / scale,
+        y = (UIParent:GetHeight() / 2 + y) / scale}
+    ring:ClearAllPoints()
+    ring:SetPoint(place.point, UIParent, place.relativePoint, place.x, place.y)
+    DSU.db.shield.position = place
+end
+
+-- The ring's center from the screen's, in UIParent units, and the ring's scale
+-- there. Read from its anchor, as the toolkit does (Layout.lua Center): a
+-- GetCenter call can make the client lay out Blizzard's frames inside ours
+-- and taint them. Only a place saved some other way needs it.
+local function RingOffset(ring)
+    local scale = ring:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local point, relative, relativePoint, x, y = ring:GetPoint(1)
+    if point == "CENTER" and (relative == UIParent or relative == nil) and relativePoint == "CENTER" then
+        return x * scale, y * scale, scale
+    elseif point ~= "CENTER" or relative ~= UIParent or relativePoint ~= "BOTTOMLEFT" then
+        x, y = ring:GetCenter()
+    end
+    return x * scale - UIParent:GetWidth() / 2, y * scale - UIParent:GetHeight() / 2, scale
+end
+
+-- The default place of the side shown; the other sides' kept places go.
 local function ResetRing()
+    local side = DSU.db.shield.side
+    DSU.db.shield.places = nil
     DSU.shieldWidget:ResetPosition()
+    if side ~= "right" then
+        local place = SideDefault(side)
+        local scale = DSU.shieldWidget:GetEffectiveScale() / UIParent:GetEffectiveScale()
+        MoveRing(place.x * scale, place.y * scale)
+    end
+end
+
+-- "Crescent side" (a player's request on CurseForge; right, left, or both,
+-- Dyre, 2026-12-16): the display draws the side, and the ring moves there.
+-- Each choice keeps its own place: the one you leave is saved in places and
+-- comes back when you choose it again. The first time, left and right go to
+-- the same spot across the screen's middle, unless the ring is on the wanted
+-- side already (one you had dragged to the left stays there), and both go to
+-- their default place. Offsets in UIParent units, so a size change in between
+-- moves nothing.
+function DSU.SetSide(side)
+    local settings, ring = DSU.db.shield, DSU.shieldWidget
+    local sign, old = SIDE_SIGNS[side], settings.side
+    if not sign or old == side then
+        return
+    end
+    settings.side = side
+    -- No ring (another AddOn draws it, and the row is greyed): the place stays.
+    if ring then
+        local x, y, scale = RingOffset(ring)
+        local places = settings.places or {}
+        places[old] = {x = x, y = y}
+        local place = places[side]
+        local across = side ~= "both" and places[side == "left" and "right" or "left"]
+        if not place and across then
+            place = {x = across.x * sign < 0 and -across.x or across.x, y = across.y}
+        elseif not place then
+            local default = SideDefault(side)
+            place = {x = default.x * scale, y = default.y * scale}
+        end
+        places[side] = nil
+        settings.places = places
+        MoveRing(place.x, place.y)
+        -- The toolkit measures the ring again, from its center.
+        ring:SetContentSize(DSU.ShieldDisplay.SIZE, DSU.ShieldDisplay.SIZE)
+    end
+    DSU.RefreshShield()
 end
 
 -- The display hands over the lockout timers' frame too (layout.adoptLockouts).

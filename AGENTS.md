@@ -22,7 +22,8 @@ Forever.
 ### Shield.lua is shared (author-approved, important)
 
 - Shield.lua and Textures/ShieldArc.tga, ShieldArcInner.tga, and
-  ShieldArcInnermost.tga (built by scripts/build_arc.py) were shared with MTF
+  ShieldArcInnermost.tga (built by scripts/build_arc.py, as their mirror
+  images, the same names with "Left") were shared with MTF
   and Warlock Tools Forever (WTF). Since MTF 1.2.0 and WTF 1.3.0 only DSU
   ships them; older copies still elect one ring through the registry, so a
   behavior change still bumps `VERSION`. No test compares copies across
@@ -36,7 +37,8 @@ Forever.
   `ApplyBreakSound`, `ResetPosition`, `ReportDebug`, `IsOwner`,
   `OwnerAddOn`, `KnowsLockout` (v15), and `LOCKOUT_WIDTH`,
   `LOCKOUT_HEIGHT`, `LOCKOUT_PLACE`, and `layout.adoptLockouts` and
-  `resetLockouts` (v16).
+  `resetLockouts` (v16), and `SIDES`, `DEFAULT_SIDE`, `PAIR_OFFSET`, and
+  `FrameWidth` (v18).
 - Scope (author-approved): Shield.lua stays as it is. Its icon row holds the
   player's own class's shields (`class` on each entry), then the shared ones
   (Power Word: Shield, Blessing of Protection). Class shields only land on
@@ -109,6 +111,49 @@ Forever.
     it at login or on `SPELLS_CHANGED` and reads everyone's debuffs then.
     A lockout that is not yours gets no timer, so a Priest with Forbearance
     on him sees nothing.
+- Version 18 (a player's request on CurseForge, 2026-12-16: "the crescent sits
+  on the left side of the character, curving like "(" instead of ")""; then
+  Dyre, 2026-12-16: "give 3 options: right (default), left, or both"):
+  "Crescent side" (`shield.side`, "right", "left", or "both"; in the profile).
+  - Shield.lua draws two halves (`frame.halves`, right and left), each with
+    every crescent: track, bar, Classic time bar, timed slots, and sample.
+    `ApplySide`, from `Refresh`, shows one or both. The left half's textures
+    are files of their own ("Left"), not texture coordinates: a StatusBar sets
+    its texture's coordinates itself as it fills. Both fill from the bottom.
+    `Halves(name, method, ...)` makes each fill call on both, the hidden one
+    too, with the values unread. A new crescent is made per half.
+  - The timed crescents: an aura button keeps one duration bar
+    (Blizzard_CustomAuraButton.lua `SetDurationBar` at the pinned source packs
+    one element, so a second call replaces the first; `SetTimerDuration` goes
+    to that one), so each half has a container and slots of its own. The bar
+    must sit inside its button (`ValidateInboundScriptObject`). A hidden
+    container drops its events and reads all auras again as it shows
+    (Blizzard_AuraContainer.lua OnShow, OnHide), so only the halves shown
+    cost anything. Not confirmed in client: two containers with timed bars
+    for one aura, and a half shown in combat.
+  - The number and the icon row show once. On both sides they sit in the
+    middle between the two feet, at the height they have on one side, so
+    neither side owns them and the shields are not listed twice.
+  - On both sides the ring is one widget, so it drags, snaps, and outlines as
+    one pair. `measure` gives the toolkit its width (`FrameWidth`). Each
+    side's center is `PAIR_OFFSET` (129, the default place's x) from the
+    middle in UIParent units at every Display size, as alone: the crescents
+    grow around their own centers and the pair never closes in.
+  - Core.lua moves the ring (`DSU.SetSide`). Each choice has its own place:
+    the one you leave is kept in `shield.places[side]` (the center from the
+    screen's, in UIParent units, so a size change in between moves nothing).
+    The first time, left and right go to the same spot across the screen's
+    middle, unless the ring is on the wanted side already; both goes to its
+    default (x 0, the same y), which is the two default places at once and
+    clear of the lockout timers' old and new default places. The place is
+    read from the anchor, not `GetCenter` (the toolkit's Layout.lua `Center`:
+    taint), and written in the toolkit's CENTER on BOTTOMLEFT form. `/dsu
+    reset` uses the shown side's default and forgets the other places; the
+    toolkit's own default is the right side's, so `SanitizeDB` writes the
+    side's into a save with no place. No Toolkit change.
+  - A test build's `mirror` and `otherPlace` (never released) are read once
+    as "left" and the other side's place.
+  - The lockout timers do not move.
 - Version 17 (Dyre, 2026-12-08, screenshot
   artwork/screenshots/priest-power-word-shield.png: his own Priest showed as a
   group row beside "You", "you shouldn't be in the 'others' list"). Cause: on
@@ -414,8 +459,9 @@ Forever.
   sets `locked` and refreshes the display, which shows the sample. No widget opacity: the ring's inner frame's alpha is the secret
   absorb, and the widget's own alpha is never set. `/dsu unlock` and `lock`
   call the toolkit's lock; `/dsu reset` resets the widget; the page opens
-  through `OpenSettings`, never in combat. DSU never moves, scales, or saves
-  the ring itself. tests/run.lua loads the real toolkit from ../DyresToolkit
+  through `OpenSettings`, never in combat. DSU never scales
+  the ring itself, and moves and saves it only when "Crescent side"
+  changes and on a reset of the left side or both (`MoveRing`). tests/run.lua loads the real toolkit from ../DyresToolkit
   when that checkout is there, else the copy in tests/toolkit (as in CI); no
   test compares the two, and a test checks that the toolkit it loads offers
   contract 2 and the functions DSU calls.
@@ -428,8 +474,8 @@ Forever.
   `sanitize` is `DSU.SanitizeDB` (repairs any table, `{}` gives the
   defaults). Key audit:
   - `shield` (in the profile): every setting (enabled, number, breakSound,
-    breakSoundKey, scale, textScale, iconScale, icons, lockout,
-    lockoutTarget, lockoutGroup) and the ring's `position`, and the lockout
+    breakSoundKey, scale, textScale, iconScale, icons, side, lockout,
+    lockoutTarget, lockoutGroup) and the ring's `position` and `places`, and the lockout
     timers' `lockoutPosition` and `lockoutScale` (`ReapplyWidgets` puts
     both widgets back).
     `shield.locked` goes along but means nothing there: `refresh` sets it
@@ -577,7 +623,7 @@ Forever.
   and fails without it.
 - Package only DyresShieldsUp.toc, Commands.lua, Core.lua, AuraEngine.lua, Shield.lua,
   Procs.lua, Options.lua, LICENSE, Textures/ShieldArc.tga, Textures/ShieldArcInner.tga,
-  and Textures/ShieldArcInnermost.tga (no sounds: they ship only in Dyre's
+  Textures/ShieldArcInnermost.tga, and the "Left" file of each (no sounds: they ship only in Dyre's
   Sounds) under the top-level `DyresShieldsUp/`
   folder, named `DyresShieldsUp-<version>-forever.zip`, with the builder's
   BigWigs-format `release.json` (flavor `forever`) attached for WowUp.

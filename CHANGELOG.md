@@ -4,6 +4,11 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.10.0
+### Features
+
+- You can now pick which side of your character the crescents are on. The new **Crescent side** setting has Right (how it's always been), Left, and Both. With Both, you get a crescent on each side and one number in the middle, and you drag the pair as one. Each choice remembers its own spot, so you can switch without losing your place. Thanks to a player on CurseForge.
+
 ## 1.9.1
 ### Fixes
 
