@@ -87,6 +87,10 @@ Forever.
   `CheckBuffs` sets it from the buff whenever buffs are readable. Another
   seal or a Judgement in combat leaves it on until buffs are read again.
   `/dsu debug_shield` prints `sealOfFury`. Not yet checked in client.
+  The 25 points are the player's (`shield.furyMinimum`, 5-200 step 5,
+  default 25, in the profile; the "Seal of Fury minimum" slider, greyed for
+  other classes; Dyre, 2026-12-18, after dyne221 on CurseForge saw the seal's
+  shield flicker). The 5% of health still wins when it is larger and readable.
   Durations (same version): a shield's end comes from its buff whenever
   buffs are readable; `seconds` in `SHIELDS` (each spell's longest Classic
   rank) is only the end from a cast until the buff is read. A cast never

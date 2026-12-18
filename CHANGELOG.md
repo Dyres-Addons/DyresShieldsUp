@@ -4,6 +4,10 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.11.1
+### Features
+- Paladins: a new **Seal of Fury minimum** slider. While Seal of Fury is up, shields smaller than this many points don't show, so the seal's small shield doesn't flash on and off. It starts at 25. If you still see it flicker, raise it a little. Thanks to dyne221 on CurseForge.
+
 ## 1.11.0
 ### Features
 

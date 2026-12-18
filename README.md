@@ -53,7 +53,8 @@ shield is used up.
   remembers where you dragged it.
 - While a Paladin's Seal of Fury is up, tiny absorbs (under 25 points or 5%
   of your health, whichever is larger) never show, so its small shield on
-  every melee hit doesn't flash the display. Any other time every shield
+  every melee hit doesn't flash the display. If it still flashes, raise
+  **Seal of Fury minimum** (5 to 200 points). Any other time every shield
   shows until its last point.
 - **Weakened Soul and Forbearance timers**: a Priest who knows Power Word:
   Shield sees Weakened Soul, and a Paladin who knows Divine Shield, Divine

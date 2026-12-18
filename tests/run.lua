@@ -989,6 +989,30 @@ test("the minimum is 25 points when health is low or secret", function()
     equal(state.ring().gate.minValue, 24, "secret health is never read")
     equal(state.ring().gate.maxValue, 25)
 end)
+test("the Seal of Fury minimum: the player's points replace the 25, stepped by 5 from 5 to 200", function()
+    -- Dyre, 2026-12-18: a player's seal shield flickered; let them raise the floor.
+    local state = fixture({class = "PALADIN"})
+    local display = state.suf.ShieldDisplay
+    equal(state.suf.db.shield.furyMinimum, 25, "25 by default")
+    equal(display.SanitizeFuryMinimum(62), 60, "stepped by 5")
+    equal(display.SanitizeFuryMinimum(1), 5)
+    equal(display.SanitizeFuryMinimum(900), 200)
+    equal(display.SanitizeFuryMinimum("x"), 25)
+    state.suf.db.shield.furyMinimum = 60
+    state.cast(SEAL_OF_FURY)
+    state.maxHealth = secret()
+    state.secrets[state.maxHealth] = true
+    state.emit("UNIT_MAXHEALTH", "player")
+    equal(state.ring().gate.minValue, 59, "secret health: the player's 60 points")
+    equal(state.ring().gate.maxValue, 60)
+    state.maxHealth = 4000
+    state.emit("UNIT_MAXHEALTH", "player")
+    equal(state.ring().gate.maxValue, 200, "5% of 4000 health is still larger")
+    state.suf.db.shield.furyMinimum = 150
+    state.maxHealth = 1500
+    state.emit("UNIT_MAXHEALTH", "player")
+    equal(state.ring().gate.maxValue, 150, "the player's 150 beats 5% of 1500")
+end)
 test("every absorb shows to its last point; the minimum holds only while Seal of Fury is up", function()
     -- A player's report: Power Word: Shield vanished with a fifth of it left,
     -- under 5% of max health.
@@ -2725,7 +2749,7 @@ test("a host page shows every shield setting, named with the host's prefix", fun
         names[#names + 1] = initializer.setting.name
     end
     equal(table.concat(names, ", "),
-        "Shield display, Show the absorb amount, Sound when a shield ends, Sound, Crescent side, "
+        "Shield display, Show the absorb amount, Seal of Fury minimum, Sound when a shield ends, Sound, Crescent side, "
             .. "Show shield icons, "
             .. "Weakened Soul and Forbearance, Also on your target, Group members, Display size, "
             .. "Text size, Icon size")
@@ -2777,7 +2801,7 @@ test("a host page built before DSU's login has the same rows and writes the save
     local names = {}
     for _, initializer in ipairs(page.initializers) do names[#names + 1] = initializer.setting.variable end
     equal(table.concat(names, ","), table.concat({HOST_PREFIX .. "DSU_SHIELD_ENABLED",
-        HOST_PREFIX .. "DSU_SHIELD_NUMBER", HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND",
+        HOST_PREFIX .. "DSU_SHIELD_NUMBER", HOST_PREFIX .. "DSU_SHIELD_FURY_MINIMUM", HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND",
         HOST_PREFIX .. "DSU_SHIELD_BREAK_SOUND_CHOICE", HOST_PREFIX .. "DSU_SHIELD_SIDE",
         HOST_PREFIX .. "DSU_SHIELD_ICONS",
         HOST_PREFIX .. "DSU_SHIELD_LOCKOUT", HOST_PREFIX .. "DSU_SHIELD_LOCKOUT_TARGET",
@@ -2996,10 +3020,18 @@ test("a host's top page gets Shield display alone, and its Shield page the rest,
     equal(drawnRest, "rows")
     local rows = rowsByName(rest)
     equal(rows["Shield display"], nil, "not on the Shield page")
-    equal(#rest.initializers, 11,
-        "the absorb amount, the sound switch and choice, the side, the icons, the three lockout switches, three sizes")
-    for _, initializer in ipairs(rest.initializers) do equal(changeable(initializer), true) end
+    equal(#rest.initializers, 12,
+        "the absorb amount, the Seal of Fury minimum, the sound switch and choice, the side, the icons, the three lockout switches, three sizes")
+    for _, initializer in ipairs(rest.initializers) do
+        -- The Seal of Fury minimum is for Paladins: greyed for this Priest.
+        equal(changeable(initializer), initializer.setting.name ~= "Seal of Fury minimum", initializer.setting.name)
+    end
     equal(changeable(rest.buttons[1]), true)
+    local paladin = fixture({class = "PALADIN"})
+    if sectionsToolkit(paladin) then
+        equal(changeable(rowsByName(hostPart(paladin, "rest", "MTF Shield"))["Seal of Fury minimum"]), true,
+            "a Paladin can change it")
+    end
     -- Turned off on the top page: every row on the Shield page is greyed.
     top.initializers[1].setting:SetValue(false)
     equal(state.suf.db.shield.enabled, false)

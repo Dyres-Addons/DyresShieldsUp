@@ -140,10 +140,9 @@ local BASE_ABSORB = {
 local TEXT_X = 0.8
 local TEXT_Y = 0.02
 local BACKGROUND_ALPHA = 0.35
--- The smallest absorb the ring shows: this many points, or this share of your
--- health when the client lets AddOn code read it, whichever is larger. Below
--- every real shield (rank 1 Power Word: Shield absorbs 44).
-local MIN_ABSORB = 25
+-- The smallest absorb the ring shows while Seal of Fury is up: the player's
+-- Seal of Fury minimum (furyMinimum, 25 points by default), or this share of
+-- your health when the client lets AddOn code read it, whichever is larger.
 local MIN_ABSORB_SHARE = 0.05
 -- The minimum holds only while Seal of Fury is up (Dyre, 2026-12-04: gate on
 -- the seal that makes the tiny absorbs, not on the class). Every rank, matched
@@ -360,6 +359,22 @@ ShieldDisplay.SCALE_MIN = 50
 ShieldDisplay.SCALE_MAX = 150
 ShieldDisplay.SCALE_STEP = 5
 ShieldDisplay.DEFAULT_SCALE = 100
+-- The Seal of Fury minimum's points (Dyre, 2026-12-18: "give him the slider
+-- option to adjust the 25-point bottom threshold"; a player's seal shield
+-- flickered). 5 to 200 in steps of 5, 25 by default.
+ShieldDisplay.FURY_MINIMUM_MIN = 5
+ShieldDisplay.FURY_MINIMUM_MAX = 200
+ShieldDisplay.FURY_MINIMUM_STEP = 5
+ShieldDisplay.DEFAULT_FURY_MINIMUM = 25
+
+function ShieldDisplay.SanitizeFuryMinimum(value)
+    if type(value) ~= "number" or value ~= value then
+        return ShieldDisplay.DEFAULT_FURY_MINIMUM
+    end
+    local step = ShieldDisplay.FURY_MINIMUM_STEP
+    local stepped = math.floor(value / step + 0.5) * step
+    return math.max(ShieldDisplay.FURY_MINIMUM_MIN, math.min(ShieldDisplay.FURY_MINIMUM_MAX, stepped))
+end
 -- The ring's size at 100% and its default place, for a host that makes it a
 -- widget (layout.adopt).
 ShieldDisplay.SIZE = ARC_SIZE
@@ -502,6 +517,7 @@ function ShieldDisplay.Sanitize(settings)
         lockoutPosition = SanitizePosition(settings.lockoutPosition),
         lockoutScale = ShieldDisplay.SanitizeScale(settings.lockoutScale),
         breakSound = settings.breakSound == true,
+        furyMinimum = ShieldDisplay.SanitizeFuryMinimum(settings.furyMinimum),
         breakSoundKey = ShieldDisplay.SanitizeBreakSound(settings.breakSoundKey),
         scale = ShieldDisplay.SanitizeScale(settings.scale),
         textScale = ShieldDisplay.SanitizeScale(settings.textScale),
@@ -551,13 +567,14 @@ local function HasAbsorbAPI()
 end
 
 -- Your health may be secret (SecretWhenUnitHealthMaxRestricted); then only
--- the fixed minimum counts.
+-- the player's minimum counts.
 local function MinimumAbsorb()
+    local points = ShieldDisplay.SanitizeFuryMinimum(Config().furyMinimum)
     local maxHealth = UnitHealthMax("player")
     if IsSecret(maxHealth) or type(maxHealth) ~= "number" then
-        return MIN_ABSORB
+        return points
     end
-    return math.max(MIN_ABSORB, math.floor(maxHealth * MIN_ABSORB_SHARE))
+    return math.max(points, math.floor(maxHealth * MIN_ABSORB_SHARE))
 end
 
 -- Classic: plain aura reads, and an absorb total that stays 0.

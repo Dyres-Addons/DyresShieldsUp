@@ -70,12 +70,12 @@ local function Flag(page, variable, name, key, default, tooltip)
     return Settings.CreateCheckbox(page, setting, tooltip)
 end
 
-local function SliderOptions(minValue, maxValue, step)
+local function SliderOptions(minValue, maxValue, step, format)
     local options = Settings.CreateSliderOptions(minValue, maxValue, step)
     if type(MinimalSliderWithSteppersMixin) == "table" and type(options.SetLabelFormatter) == "function" then
         -- The value shows the % sign, so the label has none (as the toolkit's sliders).
         options:SetLabelFormatter(MinimalSliderWithSteppersMixin.Label.Right,
-            function(value) return string.format("%d%%", value) end)
+            function(value) return string.format(format or "%d%%", value) end)
     end
     return options
 end
@@ -267,6 +267,25 @@ local function BuildShieldSection(page, layout, ctx)
     end
     GreyUnlessOwner(Flag(page, V("DSU_SHIELD_NUMBER"), "Show the absorb amount", "number", true,
         "Show your remaining absorb as a number under the crescent." .. note), display, UNDER_DISPLAY, watchDisplay)
+    -- The Seal of Fury minimum (Dyre, 2026-12-18): Paladins only; greyed for
+    -- other classes, never hidden.
+    local fury = Proxy(page, V("DSU_SHIELD_FURY_MINIMUM"), Settings.VarType.Number, "Seal of Fury minimum",
+        display.DEFAULT_FURY_MINIMUM,
+        function() return DSU.db.shield.furyMinimum end,
+        function(value)
+            DSU.db.shield.furyMinimum = display.SanitizeFuryMinimum(value)
+            DSU.RefreshShield()
+        end)
+    local furyRow = GreyUnlessOwner(Settings.CreateSlider(page, fury,
+        SliderOptions(display.FURY_MINIMUM_MIN, display.FURY_MINIMUM_MAX, display.FURY_MINIMUM_STEP, "%d"),
+        "While Seal of Fury is up, hide shields smaller than this many points." .. note),
+        display, UNDER_DISPLAY, watchDisplay)
+    if type(furyRow) == "table" and type(furyRow.AddModifyPredicate) == "function" then
+        furyRow:AddModifyPredicate(function()
+            local _, class = UnitClass("player")
+            return class == "PALADIN"
+        end)
+    end
     local soundSwitch = GreyUnlessOwner(Flag(page, V("DSU_SHIELD_BREAK_SOUND"), "Sound when a shield ends",
         "breakSound", false, "Play a sound when one of your shields ends or breaks, also in combat." .. note),
         display, UNDER_DISPLAY, watchDisplay)
