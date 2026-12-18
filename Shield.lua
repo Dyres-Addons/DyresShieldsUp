@@ -65,7 +65,7 @@ local addonName, ns = ...
 -- other copy says which AddOn shows it. Version 1 copies elect among every
 -- registered copy, so a version 1 copy stands down for any newer one.
 
-local VERSION = 18
+local VERSION = 19
 local REGISTRY_NAME = "ShieldForeverRegistry"
 
 local ARC_TEXTURE = "Interface\\AddOns\\" .. addonName .. "\\Textures\\ShieldArc"
@@ -97,6 +97,18 @@ local DEFAULT_SIDE = "right"
 -- screen's units at any size: each keeps its center, as alone, so the two
 -- never close in. The two default places at once.
 local PAIR_OFFSET = DEFAULT_POINT[3]
+-- In Dyre's Toolkit's arc ring (Toolkit 2.30.0; Dyre, 2026-12-17: DSU's
+-- shields in their own lane), the crescents' ring center is the ring's center,
+-- your character. scripts/build_arc.py draws each crescent on a ring whose
+-- center is CENTER_X texels from the square's left edge, so each half's
+-- square sits this far from the lane's center, out to its side. The radii
+-- the crescents reach from there (innermost's inside, outer's outside, in
+-- texels of 128), for the lane's numbers.
+local ARC_TEXELS = 128
+local RING_CENTER_X = 8
+local LANE_OFFSET = ARC_SIZE * (0.5 - RING_CENTER_X / ARC_TEXELS)
+local LANE_INNER_TEXELS = 71
+local LANE_OUTER_TEXELS = 112
 -- Scale changes smaller than this are none (the client returns floats).
 local SCALE_EPSILON = 0.01
 -- Classic Era and Anniversary (AuraEngine "lua": no engine, nothing secret):
@@ -354,6 +366,11 @@ ShieldDisplay.SIZE = ARC_SIZE
 ShieldDisplay.SIDES = SIDES
 ShieldDisplay.DEFAULT_SIDE = DEFAULT_SIDE
 ShieldDisplay.PAIR_OFFSET = PAIR_OFFSET
+ShieldDisplay.LANE_OFFSET = LANE_OFFSET
+-- The crescents' reach from your character in the arc ring, in the ring's
+-- units at 100% (the toolkit's shields lane).
+ShieldDisplay.LANE_INNER = LANE_INNER_TEXELS * ARC_SIZE / ARC_TEXELS
+ShieldDisplay.LANE_OUTER = LANE_OUTER_TEXELS * ARC_SIZE / ARC_TEXELS
 -- The ring's width in its own units: wider with a side on each end.
 function ShieldDisplay.FrameWidth(settings)
     if settings.side ~= "both" then
@@ -1049,10 +1066,16 @@ end
 -- icon row hang from: both show once, in the middle when both sides show.
 -- Plain frames of ours, so it applies in combat too. A hidden half's timed
 -- slots stop in the engine and are read again as it shows (Blizzard's
--- AuraContainer, OnShow and OnHide).
+-- AuraContainer, OnShow and OnHide). In the arc ring each half sits on its
+-- own side of your character, whichever shows.
 local function ApplySide()
     local side = Config().side
-    local offset = side == "both" and PAIR_OFFSET / frame:GetScale() or 0
+    local offset
+    if frame.inLane then
+        offset = LANE_OFFSET
+    else
+        offset = side == "both" and PAIR_OFFSET / frame:GetScale() or 0
+    end
     if frame.side == side and frame.offset == offset then
         return
     end
@@ -1065,7 +1088,7 @@ local function ApplySide()
         half.anchor:ClearAllPoints()
         half.anchor:SetPoint("CENTER", frame, "CENTER", half.sign * offset, 0)
         if side == half.side then
-            foot = half.sign * ARC_SIZE * (TEXT_X - 0.5)
+            foot = half.sign * (offset + ARC_SIZE * (TEXT_X - 0.5))
         end
     end
     frame.foot:ClearAllPoints()
@@ -1852,13 +1875,20 @@ end
 -- A plain frame, not a secure one, so it updates and moves in combat. It takes
 -- the mouse only while unlocked, so it never blocks clicks on the world.
 local function CreateRing()
-    frame = CreateFrame("Frame", nil, UIParent)
+    local layout = host.layout
+    -- A lane of Dyre's Toolkit's arc ring (layout.lane): the ring places,
+    -- drags, sizes, and outlines it; the ring is drawn centered on the lane.
+    local lane = layout and type(layout.lane) == "function" and layout.lane()
+    frame = CreateFrame("Frame", nil, lane or UIParent)
     ShieldDisplay.frame = frame
     frame:SetSize(ARC_SIZE, ARC_SIZE)
-    local layout = host.layout
+    if lane then
+        frame.inLane = true
+        frame:SetPoint("CENTER", lane, "CENTER", 0, 0)
+    end
     -- A widget host (Dyre's Toolkit) adopts the ring once it is built: it
     -- places, drags, sizes, outlines, and saves it.
-    local adopting = layout and type(layout.adopt) == "function"
+    local adopting = lane or (layout and type(layout.adopt) == "function")
     if not adopting then
         frame:SetClampedToScreen(true)
         frame:SetMovable(true)
@@ -2081,7 +2111,7 @@ local function Start()
     CreateRing()
     CreateIcons()
     CreateSample()
-    if frame.adopted then
+    if frame.adopted and not frame.inLane then
         host.layout.adopt(frame)
     end
     CreateLockoutFrame()
@@ -2118,6 +2148,10 @@ local function Stop()
     groupEvents:UnregisterAllEvents()
     if frame then
         frame:Hide()
+        -- The lane takes no room in the arc ring any more.
+        if frame.inLane and type(host.layout.release) == "function" then
+            host.layout.release()
+        end
     end
     if shield.lockFrame then
         shield.lockFrame:Hide()
@@ -2166,6 +2200,11 @@ end
 -- settings table as its store), and the display then never places, drags,
 -- scales, outlines, or saves it, nor changes its mouse; it still fills it,
 -- shows or hides it, and shows the sample while the settings say unlocked.
+-- Or (version 19) layout.lane() gives a frame of Dyre's Toolkit's arc ring
+-- (the shields lane's frame, centered on your character); the display draws
+-- in it at its own size, centered, each half on its own side, and calls
+-- layout.release() when it stands down. The ring places, sizes, and outlines
+-- it; resetPosition, adoptLockouts, and resetLockouts as above.
 -- An AddOn calls this only when it runs, so only running AddOns take part.
 function ShieldDisplay.Initialize(options)
     host = options
@@ -2323,8 +2362,8 @@ function ShieldDisplay.ReportDebug(report)
         Report(string.format("%s name=%s left=%s", entry.key, tostring(name),
             ends and string.format("%.1fs", ends - now) or "none"))
     end
-    Report(string.format("other=%s ring=%s shown=%s side=%s breakSounds=%d",
+    Report(string.format("other=%s ring=%s shown=%s side=%s lane=%s breakSounds=%d",
         shield.otherEnds and string.format("%.1fs", shield.otherEnds - now) or "none",
         tostring(frame ~= nil), tostring(frame ~= nil and frame:IsShown()), tostring(Config().side),
-        #shield.soundIDs))
+        tostring(frame ~= nil and frame.inLane == true), #shield.soundIDs))
 end

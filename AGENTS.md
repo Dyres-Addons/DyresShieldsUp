@@ -38,7 +38,8 @@ Forever.
   `OwnerAddOn`, `KnowsLockout` (v15), and `LOCKOUT_WIDTH`,
   `LOCKOUT_HEIGHT`, `LOCKOUT_PLACE`, and `layout.adoptLockouts` and
   `resetLockouts` (v16), and `SIDES`, `DEFAULT_SIDE`, `PAIR_OFFSET`, and
-  `FrameWidth` (v18).
+  `FrameWidth` (v18), and `layout.lane`, `layout.release`, `LANE_OFFSET`,
+  `LANE_INNER`, and `LANE_OUTER` (v19).
 - Scope (author-approved): Shield.lua stays as it is. Its icon row holds the
   player's own class's shields (`class` on each entry), then the shared ones
   (Power Word: Shield, Blessing of Protection). Class shields only land on
@@ -154,6 +155,50 @@ Forever.
   - A test build's `mirror` and `otherPlace` (never released) are read once
     as "left" and the other side's place.
   - The lockout timers do not move.
+- Version 19 (Dyre, 2026-12-17: "What if the toolkit managed a shared 'Arc
+  rendering widget' that the user places one time, and every 'arc' shaped
+  'thing' gets a 'lane'... the user has one box to move, position, and
+  size"; then yes to DSU's shields in their own lane, in DSU's next release).
+  Dyre's Toolkit 2.30.0's arc ring (its AGENTS.md "Arc ring"; feature test
+  `ARC_RING_VERSION == 1`, with `ArcLane` and `AddArcRingSettings`).
+  - `layout.lane()` gives the shields lane's frame (a plain frame of the
+    toolkit's, 2 x 140 square, centered on your character; the ring sets its
+    scale). The display is made on it, 160 square, centered, scale 1, and is
+    never re-anchored (`frame.inLane`). It counts as adopted: the display
+    never places, scales, drags, outlines, or saves it, nor sets its mouse.
+  - Geometry: scripts/build_arc.py draws each crescent on a ring centered 8
+    texels from its square's left edge (`CENTER_X`), so in the lane each
+    half's square sits `LANE_OFFSET` (70: 56 texels at 160 per 128) out to its
+    own side, whichever side shows, and the crescents' ring center is the
+    ring's. Their reach: 71 texels (the innermost's inside) to 112 (the
+    outer's outside), 88.75 to 140 units (`LANE_INNER`, `LANE_OUTER`); the
+    toolkit's lane is 89 to 140 (a test checks within half a unit).
+  - The number's foot: under the shown crescent's foot (118 out), or at 0 with
+    both sides. The number and the icon row keep `textScale` and `iconScale`
+    against the display's scale (1), so they grow with the ring's Arc size.
+  - Core.lua: `DSU.ArcRingToolkit` decides at login. `ArcLane` calls
+    `ArcLane("shields", {adopt})` once DSU draws: `adopt` only for a saved
+    place (a ring never moved starts at the ring's default), moved by the
+    half's offset (`-sign * LANE_OFFSET`; none with both) so the crescents
+    stay put, and the saved `scale`. The ring takes only the first adopt (the
+    proc arcs' or DSU's). `DSU.UpdateLane` (from `RefreshShield`, so from
+    settings only, and at the lane's start) sets the lane active while
+    "Shield display" is on and DSU draws the display: any character can wear
+    another player's shield, so no class or spell decides. `layout.release`
+    (from the display's `Stop`) turns it off. The lane's `OnUnlock` sets
+    `locked` and refreshes (the sample). `/dsu reset` resets the ring's place
+    (`ResetPosition` on the ring widget) and the lockout timers.
+  - No ring widget of DSU's is made. Options.lua: the ring's "Arc size" row
+    (`AddArcRingSettings`, owner "DSU", the host's prefix on a host page,
+    greyed with the display) takes Display size's place; Text size, Icon
+    size, and their Reset size (`AddHostSizes` with two names) stay DSU's.
+  - Places: `position`, `places`, and `scale` stay saved but unused while the
+    ring is there; with an older toolkit (no `ARC_RING_VERSION`), the ring is
+    DSU's own widget as in version 18.
+  - The lockout timers keep their own widget. At their new default (245, 0)
+    they are clear of every side in the lane; at the older default (-200, -20)
+    the left crescent can overlap them (Left and Both only).
+  - Not confirmed in client.
 - Version 17 (Dyre, 2026-12-08, screenshot
   artwork/screenshots/priest-power-word-shield.png: his own Priest showed as a
   group row beside "You", "you shouldn't be in the 'others' list"). Cause: on
@@ -462,7 +507,10 @@ Forever.
   through `OpenSettings`, never in combat. DSU never scales
   the ring itself, and moves and saves it only when "Crescent side"
   changes and on a reset of the left side or both (`MoveRing`). tests/run.lua loads the real toolkit from ../DyresToolkit
-  when that checkout is there, else the copy in tests/toolkit (as in CI); no
+  when that checkout is there, else the copy in tests/toolkit (as in CI), in
+  the toolkit's TOC order, with ArcRing.lua and Macros.lua (its
+  `OutOfCombat`) when the folder has them; fixtures drop `ARC_RING_VERSION`
+  unless `arcRing` is set, so the suite also covers an older toolkit; no
   test compares the two, and a test checks that the toolkit it loads offers
   contract 2 and the functions DSU calls.
 - Dyre's Toolkit Profile (Toolkit 2.10.0; Dyre, 2026-11-15/17: one profile

@@ -30,6 +30,12 @@ local SIZE_TOOLTIPS = {
 }
 local SIDE_LABELS = {right = "Right", left = "Left", both = "Both"}
 local RESET_TOOLTIP = "Puts the crescents, the number, and the icons back to their normal size."
+-- With Dyre's Toolkit's arc ring, its "Arc size" row sizes the crescents, so
+-- DSU's own rows size the number and the icons only.
+local LANE_SIZE_NAMES = {"textScale", "iconScale"}
+local LANE_RESET_TOOLTIP = "Puts the number and the icons back to their normal size."
+-- The arc ring's row on DSU's page: its own setting name (each page needs one).
+local ARC_RING_OWNER = "DSU"
 local LOCKOUT_SIZE_LABEL = "Timer size"
 -- The toolkit's names for the ring widget's size settings (Widgets.lua
 -- VariableName: DYRE_<ADDON>_<KEY>_<NAME>, upper case).
@@ -173,9 +179,10 @@ end
 -- AddWidgetSettings cannot rename its variables (sections version 1). The
 -- variables are the widget's own names through ctx.variable, as the
 -- toolkit's would be, on the same saved sizes.
-local function AddHostSizes(page, layout, ctx, display, note, watch, watchIcons)
+local function AddHostSizes(page, layout, ctx, display, note, watch, watchIcons, names, resetTooltip)
+    names = names or SIZE_NAMES
     local variables = {}
-    for _, name in ipairs(SIZE_NAMES) do
+    for _, name in ipairs(names) do
         local variable = ctx.variable(WIDGET_VARIABLE .. name:upper())
         variables[#variables + 1] = variable
         local setting = Proxy(page, variable, Settings.VarType.Number, SIZE_LABELS[name], display.DEFAULT_SCALE,
@@ -191,13 +198,13 @@ local function AddHostSizes(page, layout, ctx, display, note, watch, watchIcons)
             and type(layout.AddInitializer) == "function" then
         local reset = GreyUnlessOwner(CreateSettingsButtonInitializer(HostResetName(DSU.toolkit or DSU.Toolkit()),
                 "Reset size", function()
-            for _, name in ipairs(SIZE_NAMES) do
+            for _, name in ipairs(names) do
                 SetSize(name, display.DEFAULT_SCALE)
             end
             for _, variable in ipairs(variables) do
                 Settings.NotifyUpdate(variable)
             end
-        end, RESET_TOOLTIP, true), display, UNDER_DISPLAY, watch)
+        end, resetTooltip or RESET_TOOLTIP, true), display, UNDER_DISPLAY, watch)
         -- A greyed button row keeps a gold label on Forever while checkbox
         -- and slider rows grey theirs; the toolkit greys it too (2.17.0).
         local toolkit = DSU.toolkit or DSU.Toolkit()
@@ -327,7 +334,20 @@ local function BuildShieldSection(page, layout, ctx)
     local toolkit = DSU.toolkit or DSU.Toolkit()
     local renames = toolkit and type(toolkit.SETTINGS_SECTIONS_VERSION) == "number"
         and toolkit.SETTINGS_SECTIONS_VERSION >= 2
-    if DSU.shieldWidget and (ctx.own or renames) then
+    local arcRing = DSU.ArcRingToolkit(toolkit)
+    if arcRing then
+        -- The crescents are in the arc ring: its one size for every arc
+        -- around your character (also on a host page, with the host's prefix),
+        -- then the number's and the icons' sizes, DSU's own.
+        arcRing.AddArcRingSettings(page, layout, {
+            owner = ARC_RING_OWNER,
+            variable = not ctx.own and ctx.variable or nil,
+            modify = function() return Allowed(display, UNDER_DISPLAY) end,
+            watch = watchDisplay,
+        })
+        AddHostSizes(page, layout, ctx, display, note, watchDisplay, watchIcons, LANE_SIZE_NAMES,
+            LANE_RESET_TOOLTIP)
+    elseif DSU.shieldWidget and (ctx.own or renames) then
         -- The ring is a widget: the toolkit's size sliders (from the center,
         -- with their default marks) and "Reset size"; on a host page with
         -- the host's prefix (opts.variable, sections version 2) and the

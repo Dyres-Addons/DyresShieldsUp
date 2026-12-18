@@ -29,7 +29,11 @@ local RUNTIME_FILES = {"Commands.lua", "Core.lua", "AuraEngine.lua", "Shield.lua
 -- Dyre's Toolkit's runtime files, without the minimap (it needs the embedded
 -- libraries): the real toolkit from ../DyresToolkit when that checkout is
 -- there, else the copy in tests/toolkit (as in CI, which has only this repo).
-local TOOLKIT_FILES = {"Core.lua", "Layout.lua", "Widgets.lua", "Settings.lua", "Profiles.lua"}
+-- In the toolkit's TOC order; the arc ring (Toolkit 2.30.0) and the
+-- OutOfCombat queue it uses (Macros.lua) load when the folder has them.
+local TOOLKIT_FILES = {"Core.lua", "Layout.lua", "Widgets.lua", "Settings.lua", "Profiles.lua", "ArcRing.lua",
+    "Macros.lua"}
+local TOOLKIT_OPTIONAL = {["ArcRing.lua"] = true, ["Macros.lua"] = true}
 local function ToolkitFolder()
     local probe = io.open("../DyresToolkit/Core.lua", "rb")
     if probe then
@@ -565,11 +569,20 @@ local function fixture(options)
         -- Toolkit 2.2.1 snaps to the grid by default; these tests drop frames without it.
         env.DyresToolkitDB = env.DyresToolkitDB or {snapToGrid = false}
         for _, path in ipairs(TOOLKIT_FILES) do
-            local chunk = assert(loadfile(TOOLKIT_FOLDER .. path))
-            setfenv(chunk, env)
-            chunk("DyresToolkit", state.toolkitNS)
+            local chunk = loadfile(TOOLKIT_FOLDER .. path)
+            if chunk or not TOOLKIT_OPTIONAL[path] then
+                chunk = assert(chunk or loadfile(TOOLKIT_FOLDER .. path))
+                setfenv(chunk, env)
+                chunk("DyresToolkit", state.toolkitNS)
+            end
         end
         state.toolkit = env.DyresToolkit
+        -- options.arcRing: the arc ring (Toolkit 2.30.0). Without it, a
+        -- toolkit older than 2.30.0, where the ring is DSU's own widget.
+        state.hasArcRing = env.DyresToolkit.ARC_RING_VERSION == 1
+        if not options.arcRing then
+            env.DyresToolkit.ARC_RING_VERSION = nil
+        end
         -- The toolkit's family check lives in HealthBars.lua, which these
         -- tests do not load: the same rule, the TOC's ## Group.
         state.toolkitNS.InFamily = state.toolkitNS.InFamily or function(addon)
@@ -1214,7 +1227,7 @@ test("/dsu debug_shield runs every step", function()
     state.clear()
     state.slash("debug_shield")
     local text = table.concat(state.messages, "|")
-    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v18 (running)")
+    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v19 (running)")
     contains(text, "minimumAbsorb=75")
     contains(text, "the absorb total shows above your character")
     equal(text:find("failed", 1, true), nil, "every debug step ran")
@@ -2153,6 +2166,201 @@ test("Crescent side is a dropdown of three that greys with the display", functio
     equal(row.modifyPredicates[1](), false)
 end)
 
+-- Dyre's Toolkit's arc ring (Toolkit 2.30.0) ---------------------------------------
+
+local function laneFixture(options)
+    options = options or {}
+    options.arcRing = true
+    local state = fixture(options)
+    equal(state.hasArcRing, true, "the toolkit folder has the arc ring")
+    return state
+end
+
+local function shieldsLane(state)
+    return (state.toolkit.ArcLane("shields"))
+end
+
+local function laneReport(state)
+    return state.toolkit.ArcRingReport():match("shields (%a+)")
+end
+
+test("with the arc ring the crescents draw in its shields lane, and DSU makes no ring widget", function()
+    local state = laneFixture({class = "PRIEST"})
+    local ring, lane = state.ring(), shieldsLane(state)
+    equal(ring.inLane, true)
+    equal(ring.parent, lane.frame, "drawn on the lane's frame")
+    equal(ring.points[1][1], "CENTER")
+    equal(ring.points[1][2], lane.frame)
+    equal(ring.width, 160, "at the art's own size")
+    equal(ring:GetScale(), 1, "the ring sizes it, not DSU")
+    local widgets = state.toolkit.Widgets("DyresShieldsUp")
+    equal(#widgets, 1, "only the lockout timers")
+    equal(widgets[1], state.lockFrame())
+    equal(state.suf.shieldWidget, nil)
+    equal(laneReport(state), "on")
+    -- The crescents' ring center is your character, the ring's center (0, -20).
+    local display = state.suf.ShieldDisplay
+    equal(display.LANE_OFFSET, 70)
+    centerAt(state, ring, 0, -20, "the display on the ring's center")
+    equal(shownSides(state), "right")
+    centerAt(state, ring.halves[1].anchor, 70, -20, "the right half's square")
+    centerAt(state, ring.foot, 118, -96.8, "the number under the right foot")
+    choose(state, "left")
+    equal(shownSides(state), "left")
+    centerAt(state, ring.halves[2].anchor, -70, -20, "the left half's square, mirrored")
+    centerAt(state, ring.foot, -118, -96.8, "the number under the left foot")
+    choose(state, "both")
+    equal(shownSides(state), "right,left")
+    centerAt(state, ring.halves[1].anchor, 70, -20)
+    centerAt(state, ring.halves[2].anchor, -70, -20)
+    centerAt(state, ring.foot, 0, -96.8, "the one number, between the feet")
+    centerAt(state, ring, 0, -20, "no side moves the ring")
+    equal(state.suf.db.shield.position, nil, "no place of DSU's saved")
+end)
+
+test("the shields lane's numbers are the crescents' reach from your character", function()
+    local state = laneFixture()
+    local display = state.suf.ShieldDisplay
+    local spec
+    for _, lane in ipairs(state.toolkit.ARC_RING_LANES) do
+        if lane.key == "shields" then spec = lane end
+    end
+    equal(spec ~= nil, true, "the toolkit's shields lane")
+    near(display.LANE_INNER, 88.75, "the innermost crescent's inside, 71 texels")
+    near(display.LANE_OUTER, 140, "the outer crescent's outside, 112 texels")
+    equal(math.abs(spec.inner - display.LANE_INNER) < 0.5, true, "inner " .. spec.inner)
+    equal(spec.outer, display.LANE_OUTER)
+    -- From scripts/build_arc.py: each crescent's ring center is 8 texels from
+    -- its square's left edge, so the square's center is 56 texels out.
+    near(display.LANE_OFFSET, (64 - 8) * 160 / 128)
+end)
+
+test("the shields lane takes room only while Shield display is on and DSU draws it", function()
+    local state = laneFixture({class = "PRIEST"})
+    equal(laneReport(state), "on")
+    state.cast(POWER_WORD_SHIELD)
+    equal(laneReport(state), "on", "a shield coming changes nothing")
+    state.settings.DSU_SHIELD_ENABLED:SetValue(false)
+    equal(laneReport(state), "off")
+    state.settings.DSU_SHIELD_ENABLED:SetValue(true)
+    equal(laneReport(state), "on")
+    -- In combat the toolkit lays the ring out once combat ends.
+    state.combat = true
+    state.settings.DSU_SHIELD_ENABLED:SetValue(false)
+    state.combat = false
+    state.emit("PLAYER_REGEN_ENABLED")
+    equal(laneReport(state), "off")
+    -- A newer copy elsewhere draws the display: DSU's lane stays off.
+    local elsewhere = laneFixture({class = "MAGE",
+        shieldCopies = {{addon = "MageToolsForever", before = true, runs = true, version = 20}}})
+    equal(elsewhere.suf.ShieldDisplay.IsOwner(), false)
+    equal(laneReport(elsewhere), "off")
+end)
+
+test("the ring takes your saved place and size once, moved to the crescents' center", function()
+    local function store(state) return state.env.DyresToolkitCharDB.arcRing end
+    local right = laneFixture({db = {shield = {position = {point = "CENTER", relativePoint = "CENTER", x = 100,
+        y = 50}, scale = 120}}})
+    equal(store(right).adopted, true)
+    centerAt(right, right.ring(), 30 * 1.2, 50 * 1.2, "the right crescents' center, 70 left of their square")
+    equal(store(right).scale, 120)
+    equal(right.suf.db.shield.position.x, 100, "DSU's own place stays as it was")
+    centerAt(right, right.ring().halves[1].anchor, 100 * 1.2, 50 * 1.2, "the crescents stay where they were")
+    local left = laneFixture({db = {shield = {side = "left", position = {point = "CENTER", relativePoint = "CENTER",
+        x = -100, y = 50}}}})
+    centerAt(left, left.ring(), -30, 50, "mirrored")
+    local both = laneFixture({db = {shield = {side = "both", position = {point = "CENTER",
+        relativePoint = "CENTER", x = 0, y = -196}}}})
+    centerAt(both, both.ring(), 0, -196, "both: the pair's middle")
+    local fresh = laneFixture()
+    equal(store(fresh).adopted, nil, "a ring you never moved: nothing to take, the proc arcs may")
+    centerAt(fresh, fresh.ring(), 0, -20, "the ring's own default place")
+end)
+
+test("Arc size takes Display size's place; Text size and Icon size stay DSU's", function()
+    local state = laneFixture({class = "PRIEST"})
+    local order, arc = {}, nil
+    for _, initializer in ipairs(state.categories[PAGE].initializers) do
+        local variable = initializer.setting and initializer.setting.variable
+        if variable and variable:find("^DYRE_") then
+            order[#order + 1] = initializer.setting.name
+            if variable == "DYRE_DYRESTOOLKIT_ARCRING_SCALE_DSU" then arc = initializer end
+        end
+    end
+    equal(table.concat(order, ", "), "Arc size, Text size, Icon size, Timer size")
+    equal(state.settings[WIDGET_SCALE], nil, "no Display size of DSU's")
+    equal(arc ~= nil, true, "the ring's row, named for DSU's page")
+    state.settings.DYRE_DYRESTOOLKIT_ARCRING_SCALE_DSU:SetValue(130)
+    local ring = state.ring()
+    near(ring:GetEffectiveScale(), 1.3, "the crescents follow the ring")
+    equal(state.suf.db.shield.scale, 100, "DSU's own size is not used")
+    state.settings.DYRE_DYRESSHIELDSUP_SHIELD_TEXTSCALE:SetValue(120)
+    equal(state.suf.db.shield.textScale, 120)
+    near(ring.text:GetEffectiveScale(), 1.3 * 1.2, "the number: the ring's size, then its own")
+    equal(arc.modifyPredicates[#arc.modifyPredicates](), true)
+    state.settings.DSU_SHIELD_ENABLED:SetValue(false)
+    equal(arc.modifyPredicates[#arc.modifyPredicates](), false, "greyed with the display")
+end)
+
+test("with the arc ring /dsu unlock shows the sample in the lane, and /dsu reset puts the ring back", function()
+    local state = laneFixture({class = "PRIEST", db = {shield = {position = {point = "CENTER",
+        relativePoint = "CENTER", x = 100, y = 50}}}})
+    local ring = state.ring()
+    local widget = state.toolkit.ArcRingWidget()
+    equal(ring.shown, false)
+    state.slash("unlock")
+    equal(state.suf.db.shield.locked, false)
+    equal(ring.shown, true)
+    equal(ring.halves[1].sample.shown, true)
+    equal(ring.mouse ~= true, true, "the ring takes the drag, not the crescents")
+    equal(ring.mover, nil, "no outline of DSU's own")
+    equal(widget.dyre.mover.shown, true, "the ring's outline")
+    state.slash("lock")
+    equal(state.suf.db.shield.locked, true)
+    equal(ring.halves[1].sample.shown, false)
+    state.slash("reset")
+    equal(state.env.DyresToolkitCharDB.arcRing.position, nil, "the ring at its default place")
+    centerAt(state, ring, 0, -20)
+    contains(state.last(), "default place")
+end)
+
+test("with the arc ring a shield fills both sides, and a side change in combat moves no frame of the ring", function()
+    local state = laneFixture({class = "PRIEST"})
+    local ring, lane = state.ring(), shieldsLane(state)
+    state.cast(POWER_WORD_SHIELD)
+    state.combat = true
+    choose(state, "both")
+    for _, half in ipairs(ring.halves) do
+        equal(half.bar.value, state.absorb, "the secret absorb, passed on unread")
+        equal(half.bar.barColor[3], 0.85, "Power Word: Shield white")
+    end
+    equal(ring.points[1][2], lane.frame, "still on the lane, where it started")
+    equal(#ring.points, 1)
+    equal(laneReport(state), "on")
+end)
+
+test("with the arc ring the lockout timers stay clear of every side", function()
+    local state = laneFixture({class = "PRIEST"})
+    local boxX, boxY = state.absCenter(state.lockFrame())
+    for _, side in ipairs({"right", "left", "both"}) do
+        choose(state, side)
+        for _, half in ipairs(state.ring().halves) do
+            if half.anchor.shown then
+                local x, y = state.absCenter(half.anchor)
+                equal(math.abs(x - boxX) >= (160 + 170) / 2 or math.abs(y - boxY) >= (160 + 164) / 2, true,
+                    side .. " " .. half.side)
+            end
+        end
+    end
+end)
+
+test("with the arc ring /dsu debug_shield says the display is in the lane", function()
+    local state = laneFixture()
+    state.clear()
+    state.slash("debug_shield")
+    contains(table.concat(state.messages, "|"), "lane=true")
+end)
+
 -- Hosts of the shared display without widgets (MTF and WTF 1.1.0) ----------------
 
 test("a v9-style host keeps its toolkit drag and save, and a size change keeps the center", function()
@@ -2291,7 +2499,7 @@ test("the kept display size slider has the gold default mark; an older Toolkit g
 end)
 test("a newer copy elsewhere takes over; DSU takes over from an older one", function()
     local newer = fixture({shieldCopies = {{addon = "MageToolsForever", before = true, runs = true,
-        version = 18}}})
+        version = 20}}})
     equal(newer.suf.ShieldDisplay.IsOwner(), false)
     local older = fixture({shieldCopies = {{addon = "WarlockToolsForever", runs = true, version = 2}}})
     equal(older.suf.ShieldDisplay.IsOwner(), true)

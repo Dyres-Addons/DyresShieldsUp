@@ -217,8 +217,32 @@ function DSU.ShownElsewhere()
 end
 
 function DSU.RefreshShield()
+    DSU.UpdateLane()
     DSU.ShieldDisplay.Refresh()
     DSU.ShieldDisplay.ApplyBreakSound()
+end
+
+-- Dyre's Toolkit's arc ring (Toolkit 2.30.0, ARC_RING_VERSION 1; Dyre,
+-- 2026-12-17: one place and one size for every arc around your character,
+-- and DSU's shields in their own lane): the toolkit with it, else nil. With
+-- an older toolkit, the ring stays DSU's own widget.
+function DSU.ArcRingToolkit(toolkit)
+    toolkit = toolkit or DSU.toolkit or DSU.Toolkit()
+    if toolkit and toolkit.ARC_RING_VERSION == 1 and type(toolkit.ArcLane) == "function"
+            and type(toolkit.AddArcRingSettings) == "function" then
+        return toolkit
+    end
+end
+
+-- The shields lane takes room in the ring while "Shield display" is on and
+-- DSU draws the display: from the settings only, never as a shield comes or
+-- goes. Any character can wear a shield another player cast, so no class or
+-- spell decides it.
+function DSU.UpdateLane()
+    local lane = DSU.arcLane
+    if lane then
+        lane:SetActive(DSU.db.shield.enabled == true and DSU.ShieldDisplay.IsOwner())
+    end
 end
 
 -- Dyre's Toolkit with the contract and functions DSU uses, else nil.
@@ -358,6 +382,45 @@ function DSU.SetSide(side)
         ring:SetContentSize(DSU.ShieldDisplay.SIZE, DSU.ShieldDisplay.SIZE)
     end
     DSU.RefreshShield()
+end
+
+-- The shields lane's frame, for the display to draw in (Shield.lua's
+-- layout.lane), once DSU draws the display. The first time, the ring takes a
+-- place and size from the proc arcs or from here, whichever asks first: the
+-- ring's center is your crescents' center, so the place moves by the half's
+-- offset (none with both sides). Only a place you had saved; a ring that
+-- never moved starts at its own default.
+local function ArcLane()
+    local settings, display = DSU.db.shield, DSU.ShieldDisplay
+    local adopt
+    if type(settings.position) == "table" then
+        local position = CopyPlace(settings.position)
+        if position.point == "CENTER" and type(position.x) == "number" then
+            position.x = position.x - SIDE_SIGNS[settings.side] * display.LANE_OFFSET
+        end
+        adopt = {position = position, scale = settings.scale}
+    end
+    local lane, ring = DSU.toolkit.ArcLane("shields", adopt and {adopt = adopt} or nil)
+    DSU.arcLane, DSU.arcRing = lane, ring
+    lane:OnUnlock(function(unlocked)
+        DSU.db.shield.locked = not unlocked
+        DSU.RefreshShield()
+    end)
+    DSU.UpdateLane()
+    return lane.frame
+end
+
+local function ReleaseLane()
+    if DSU.arcLane then
+        DSU.arcLane:SetActive(false)
+    end
+end
+
+-- /dsu reset with the arc ring: the ring back to its place, and the timers.
+local function ResetArcRing()
+    if DSU.arcRing then
+        DSU.arcRing:ResetPosition()
+    end
 end
 
 -- The display hands over the lockout timers' frame too (layout.adoptLockouts).
@@ -516,9 +579,16 @@ events:SetScript("OnEvent", function(self, event, loadedName)
     -- holds your own class's shields and the ones anyone can put on you.
     -- Called here rather than from each file's own PLAYER_LOGIN handler, so
     -- startup never depends on event handler order.
+    -- With the arc ring the crescents draw in its shields lane, and DSU's own
+    -- ring widget is not made; the lockout timers stay a widget of DSU's.
+    local layout = {adopt = AdoptRing, resetPosition = ResetRing, adoptLockouts = AdoptLockouts,
+        resetLockouts = ResetLockouts}
+    if DSU.ArcRingToolkit(toolkit) then
+        layout = {lane = ArcLane, release = ReleaseLane, resetPosition = ResetArcRing,
+            adoptLockouts = AdoptLockouts, resetLockouts = ResetLockouts}
+    end
     DSU.ShieldDisplay.Initialize({settings = function() return DSU.db.shield end, report = DSU.Report,
-        layout = {adopt = AdoptRing, resetPosition = ResetRing, adoptLockouts = AdoptLockouts,
-            resetLockouts = ResetLockouts}})
+        layout = layout})
     DSU.InitializeOptions()
     toolkit.RegisterAddOn({addon = addonName, title = Metadata("Title") or DEFAULT_TITLE,
         openSettings = DSU.OpenSettings})

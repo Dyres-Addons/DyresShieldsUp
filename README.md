@@ -42,6 +42,11 @@ shield is used up.
   Sounds**, which the CurseForge app installs with DSU; otherwise get it from
   CurseForge or github.com/Dyres-Addons/DyresSounds. Without it, DSU works but
   plays no sound.
+- With **Dyre's Toolkit 2.30.0** or newer, the crescents sit in the
+  Toolkit's arc ring around your character, beside the other arcs from Dyre's
+  AddOns. You drag the ring once, and **Arc size** sizes all of its arcs
+  together; it takes the place of Display size. The number and the icons grow
+  with the ring, and Text size and Icon size still set them on top of that.
 - **Crescent side** puts the crescents on the right of your character (the
   default), on the left, or on both sides at once. With both, the number and
   the icons show once, in the middle, and the pair moves as one. Each choice

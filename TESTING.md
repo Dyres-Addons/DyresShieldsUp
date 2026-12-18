@@ -152,6 +152,23 @@ carry over:
       comes back. With Both, Display size changes each crescent around its
       own center and the gap stays open at 50% and 150%. `/dsu reset` uses
       the default place of the side shown.
+- [ ] Arc ring (Dyre's Toolkit 2.30.0, Forever and Classic Era): the
+      crescents sit around your character, Right at its right, Left at its
+      left, Both on each side, with the number under the shown crescent's
+      foot (in the middle with Both). `/dsu unlock` shows the ring's one
+      outline ("Arcs") with the shield sample inside; dragging it moves the
+      shields and the proc arcs together. "Arc size" on DSU's page sizes all
+      arcs, and Text size and Icon size still change the number and icons.
+      With proc arcs on too, the proc arcs sit outside the shields, not on
+      them. `/dsu debug_shield` says `lane=true`.
+- [ ] Arc ring first login: a character whose shield display you had dragged
+      keeps its crescents where they were (unless the proc arcs took the ring
+      first). Turn "Shield display" off: the proc arcs move in; on: they move
+      out (in combat, after combat). `/dsu reset` puts the ring back under
+      your character.
+- [ ] Arc ring, Forever: a timed shield and an absorb drain on both sides
+      with Both, and a side change in combat gives no error or "blocked"
+      message.
 - [ ] "Show shield icons" off hides the icon row under the number, in and
       out of combat, with no gap, and the unlocked sample's icons too; Icon
       size greys the moment it is clicked, on DSU's page and on MTF's and

@@ -4,6 +4,11 @@ Player-facing changes for each Dyre's Shields Up release, newest first. The
 release builder copies the section for the TOC version into the GitHub release
 notes and the CurseForge changelog, and fails if that section is missing.
 
+## 1.11.0
+### Features
+
+- With Dyre's Toolkit 2.30.0, your shield crescents join the Toolkit's new arc ring around your character, with the other arcs from Dyre's AddOns. You place the ring once and size every arc together with **Arc size**, which takes over from Display size. The first time, the ring starts where your shield display or your proc arcs were. Right, Left, and Both work as before, and the number and the icons now grow and shrink with the ring, with Text size and Icon size on top. With an older Toolkit, nothing changes.
+
 ## 1.10.0
 ### Features
 
