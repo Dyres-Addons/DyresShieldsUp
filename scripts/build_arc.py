@@ -23,8 +23,10 @@ from pathlib import Path
 
 SIZE = 128
 # The crescents are parts of rings whose center lies left of the texture,
-# halfway up each crescent.
-CENTER_X = 8.0
+# halfway up each crescent. Far left, so they curve gently (Dyre, 2026-12-29:
+# "a bit more vertical"; before 1.12.0 the center was 8 and the outer radius
+# 112): their ends no longer lean in over the swing timer.
+CENTER_X = -72.0
 # Segments: SEGMENT - GAP pixels tall with a GAP pixel gap between them, the
 # first at the bottom and the last at the top, so no gap ends a crescent.
 SEGMENT = 8.0
@@ -35,9 +37,9 @@ TEXTURES = Path(__file__).resolve().parent.parent / "Textures"
 # name: (outer radius, inner radius, segments). A crescent is
 # segments * SEGMENT - GAP pixels tall, drawn centered in the square.
 CRESCENTS = {
-    "ShieldArc.tga": (112.0, 96.0, 15),
-    "ShieldArcInner.tga": (91.0, 83.0, 12),
-    "ShieldArcInnermost.tga": (78.0, 71.0, 9),
+    "ShieldArc.tga": (192.0, 176.0, 15),
+    "ShieldArcInner.tga": (171.0, 163.0, 12),
+    "ShieldArcInnermost.tga": (158.0, 151.0, 9),
 }
 
 

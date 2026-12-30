@@ -65,7 +65,7 @@ local addonName, ns = ...
 -- other copy says which AddOn shows it. Version 1 copies elect among every
 -- registered copy, so a version 1 copy stands down for any newer one.
 
-local VERSION = 19
+local VERSION = 20
 local REGISTRY_NAME = "ShieldForeverRegistry"
 
 local ARC_TEXTURE = "Interface\\AddOns\\" .. addonName .. "\\Textures\\ShieldArc"
@@ -99,16 +99,19 @@ local DEFAULT_SIDE = "right"
 local PAIR_OFFSET = DEFAULT_POINT[3]
 -- In Dyre's Toolkit's arc ring (Toolkit 2.30.0; Dyre, 2026-12-17: DSU's
 -- shields in their own lane), the crescents' ring center is the ring's center,
--- your character. scripts/build_arc.py draws each crescent on a ring whose
--- center is CENTER_X texels from the square's left edge, so each half's
--- square sits this far from the lane's center, out to its side. The radii
--- the crescents reach from there (innermost's inside, outer's outside, in
--- texels of 128), for the lane's numbers.
+-- your character: RING_CENTER_X texels from the square's left edge, so each
+-- half's square sits this far from the lane's center, out to its side. How far
+-- the crescents reach from there, level with the center (innermost's inside,
+-- outer's outside, in texels of 128). That is 7.5 units past the lane's own
+-- numbers in the toolkit (89 to 140), on purpose (1.12.0; Dyre, 2026-12-29:
+-- "tighten the gap between the proc arc and the shield arc"): the proc arcs'
+-- art leaves more room than its lane says. The crescents curve less than the
+-- ring does (scripts/build_arc.py), so their own centers lie further out.
 local ARC_TEXELS = 128
-local RING_CENTER_X = 8
+local RING_CENTER_X = 2
 local LANE_OFFSET = ARC_SIZE * (0.5 - RING_CENTER_X / ARC_TEXELS)
-local LANE_INNER_TEXELS = 71
-local LANE_OUTER_TEXELS = 112
+local LANE_INNER_TEXELS = 77
+local LANE_OUTER_TEXELS = 118
 -- Scale changes smaller than this are none (the client returns floats).
 local SCALE_EPSILON = 0.01
 -- Classic Era and Anniversary (AuraEngine "lua": no engine, nothing secret):

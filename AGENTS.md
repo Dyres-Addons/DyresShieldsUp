@@ -170,14 +170,15 @@ Forever.
     scale). The display is made on it, 160 square, centered, scale 1, and is
     never re-anchored (`frame.inLane`). It counts as adopted: the display
     never places, scales, drags, outlines, or saves it, nor sets its mouse.
-  - Geometry: scripts/build_arc.py draws each crescent on a ring centered 8
-    texels from its square's left edge (`CENTER_X`), so in the lane each
-    half's square sits `LANE_OFFSET` (70: 56 texels at 160 per 128) out to its
-    own side, whichever side shows, and the crescents' ring center is the
-    ring's. Their reach: 71 texels (the innermost's inside) to 112 (the
-    outer's outside), 88.75 to 140 units (`LANE_INNER`, `LANE_OUTER`); the
-    toolkit's lane is 89 to 140 (a test checks within half a unit).
-  - The number's foot: under the shown crescent's foot (118 out), or at 0 with
+  - Geometry: in the lane each half's square sits `LANE_OFFSET` (77.5: 62
+    texels at 160 per 128) out to its own side, whichever side shows, so the
+    ring's center is 2 texels from the square's left edge. Level with it the
+    crescents reach 77 texels (the innermost's inside) to 118 (the outer's
+    outside), 96.25 to 147.5 units (`LANE_INNER`, `LANE_OUTER`). That is 7.5
+    past the toolkit's lane, 89 to 140, on purpose (1.12.0; Dyre, 2026-12-29):
+    the proc arcs' art leaves the room. The crescents curve less than the
+    ring: scripts/build_arc.py draws them around `CENTER_X` -72.
+  - The number's foot: under the shown crescent's foot (125.5 out), or at 0 with
     both sides. The number and the icon row keep `textScale` and `iconScale`
     against the display's scale (1), so they grow with the ring's Arc size.
   - Core.lua: `DSU.ArcRingToolkit` decides at login. `ArcLane` calls

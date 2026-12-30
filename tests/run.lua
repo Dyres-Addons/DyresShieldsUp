@@ -1251,7 +1251,7 @@ test("/dsu debug_shield runs every step", function()
     state.clear()
     state.slash("debug_shield")
     local text = table.concat(state.messages, "|")
-    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v19 (running)")
+    contains(text, "owner=DyresShieldsUp copies=DyresShieldsUp v20 (running)")
     contains(text, "minimumAbsorb=75")
     contains(text, "the absorb total shows above your character")
     equal(text:find("failed", 1, true), nil, "every debug step ran")
@@ -2224,19 +2224,19 @@ test("with the arc ring the crescents draw in its shields lane, and DSU makes no
     equal(laneReport(state), "on")
     -- The crescents' ring center is your character, the ring's center (0, -20).
     local display = state.suf.ShieldDisplay
-    equal(display.LANE_OFFSET, 70)
+    equal(display.LANE_OFFSET, 77.5)
     centerAt(state, ring, 0, -20, "the display on the ring's center")
     equal(shownSides(state), "right")
-    centerAt(state, ring.halves[1].anchor, 70, -20, "the right half's square")
-    centerAt(state, ring.foot, 118, -96.8, "the number under the right foot")
+    centerAt(state, ring.halves[1].anchor, 77.5, -20, "the right half's square")
+    centerAt(state, ring.foot, 125.5, -96.8, "the number under the right foot")
     choose(state, "left")
     equal(shownSides(state), "left")
-    centerAt(state, ring.halves[2].anchor, -70, -20, "the left half's square, mirrored")
-    centerAt(state, ring.foot, -118, -96.8, "the number under the left foot")
+    centerAt(state, ring.halves[2].anchor, -77.5, -20, "the left half's square, mirrored")
+    centerAt(state, ring.foot, -125.5, -96.8, "the number under the left foot")
     choose(state, "both")
     equal(shownSides(state), "right,left")
-    centerAt(state, ring.halves[1].anchor, 70, -20)
-    centerAt(state, ring.halves[2].anchor, -70, -20)
+    centerAt(state, ring.halves[1].anchor, 77.5, -20)
+    centerAt(state, ring.halves[2].anchor, -77.5, -20)
     centerAt(state, ring.foot, 0, -96.8, "the one number, between the feet")
     centerAt(state, ring, 0, -20, "no side moves the ring")
     equal(state.suf.db.shield.position, nil, "no place of DSU's saved")
@@ -2250,13 +2250,13 @@ test("the shields lane's numbers are the crescents' reach from your character", 
         if lane.key == "shields" then spec = lane end
     end
     equal(spec ~= nil, true, "the toolkit's shields lane")
-    near(display.LANE_INNER, 88.75, "the innermost crescent's inside, 71 texels")
-    near(display.LANE_OUTER, 140, "the outer crescent's outside, 112 texels")
-    equal(math.abs(spec.inner - display.LANE_INNER) < 0.5, true, "inner " .. spec.inner)
-    equal(spec.outer, display.LANE_OUTER)
-    -- From scripts/build_arc.py: each crescent's ring center is 8 texels from
-    -- its square's left edge, so the square's center is 56 texels out.
-    near(display.LANE_OFFSET, (64 - 8) * 160 / 128)
+    near(display.LANE_INNER, 96.25, "the innermost crescent's inside, 77 texels")
+    near(display.LANE_OUTER, 147.5, "the outer crescent's outside, 118 texels")
+    -- Past the lane's own numbers, into the room the proc arcs' art leaves:
+    -- the nearest look (Shadow) starts 122 lane units out, at 143 / 122.
+    equal(display.LANE_INNER >= spec.inner, true, "clear of the counter's lane")
+    near(display.LANE_OUTER - spec.outer, 7.5)
+    near(display.LANE_OFFSET, (64 - 2) * 160 / 128)
 end)
 
 test("the shields lane takes room only while Shield display is on and DSU draws it", function()
@@ -2286,13 +2286,13 @@ test("the ring takes your saved place and size once, moved to the crescents' cen
     local right = laneFixture({db = {shield = {position = {point = "CENTER", relativePoint = "CENTER", x = 100,
         y = 50}, scale = 120}}})
     equal(store(right).adopted, true)
-    centerAt(right, right.ring(), 30 * 1.2, 50 * 1.2, "the right crescents' center, 70 left of their square")
+    centerAt(right, right.ring(), 22.5 * 1.2, 50 * 1.2, "the ring's center, 77.5 left of their square")
     equal(store(right).scale, 120)
     equal(right.suf.db.shield.position.x, 100, "DSU's own place stays as it was")
     centerAt(right, right.ring().halves[1].anchor, 100 * 1.2, 50 * 1.2, "the crescents stay where they were")
     local left = laneFixture({db = {shield = {side = "left", position = {point = "CENTER", relativePoint = "CENTER",
         x = -100, y = 50}}}})
-    centerAt(left, left.ring(), -30, 50, "mirrored")
+    centerAt(left, left.ring(), -22.5, 50, "mirrored")
     local both = laneFixture({db = {shield = {side = "both", position = {point = "CENTER",
         relativePoint = "CENTER", x = 0, y = -196}}}})
     centerAt(both, both.ring(), 0, -196, "both: the pair's middle")
